@@ -9,16 +9,16 @@
   <script src="https://cdn.tailwindcss.com"></script>
   
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@1.91.0/dist/umd/lucide.min.js"></script>
   
   <!-- Highlight.js (Light Theme cho Code Python) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
 
-  <!-- Skulpt: Trình chạy Python trực tiếp trên trình duyệt -->
-  <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+  <!-- Skulpt (chạy Python) được tải NỀN sau khi vào phòng / khi bấm "Chạy thử" lần đầu,
+       không còn chặn trang đăng nhập (xem hàm loadSkulpt bên dưới) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -172,9 +172,7 @@
               <span>•</span>
               <span id="board-post-count">0 thẻ bài</span>
               <span>•</span>
-              <span class="inline-flex items-center gap-1 text-emerald-600 font-medium">
-               
-              </span>
+              <span id="sync-indicator" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="Bảng tự cập nhật, không cần bấm nút"><span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span><span id="sync-text">Đang kết nối...</span></span>
             </div>
           </div>
         </div>
@@ -652,6 +650,14 @@ const COLOR_KEYS = [
       codeDrawerOpen: true, // Mở sẵn khung code Python để HS nhập code không bị sót
      forceOpenComposer: false,
       pollTimer: null,
+      fetchPromise: null,
+      fetchAgain: false,
+      lastVersion: "",
+      lastFetchAt: 0,
+      failCount: 0,
+      monitorSyncTimer: null,
+      lastMonitorSent: "",
+      lastErrorToast: "",
       composerFocused: false,
       lastTypingAt: 0,
       prevLiveLen: 0,
@@ -690,19 +696,55 @@ const COLOR_KEYS = [
     // =========================================================================
     // TRÌNH BIÊN DỊCH & CHẠY THỬ CODE PYTHON TRỰC TIẾP (SKULPT)
     // =========================================================================
-    function executeSkulptPython(codeText, onAppendOutput, onComplete) {
-      if (typeof Sk === "undefined") {
-        onAppendOutput("Lỗi: Thư viện chạy Python đang tải, vui lòng thử lại sau vài giây.", true);
-        onComplete(true);
-        return;
-      }
+    const SKULPT_FILES = [
+      "https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js",
+      "https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"
+    ];
+    let skulptPromise = null;
 
+    function isSkulptReady() {
+      return typeof Sk !== "undefined" && Sk.builtinFiles !== undefined;
+    }
+
+    // Tải 2 tệp song song nhưng thực thi đúng thứ tự (async = false)
+    function loadSkulpt() {
+      if (isSkulptReady()) return Promise.resolve();
+      if (!skulptPromise) {
+        skulptPromise = Promise.all(SKULPT_FILES.map((src) => new Promise((resolve, reject) => {
+          const el = document.createElement("script");
+          el.src = src;
+          el.async = false;
+          el.onload = resolve;
+          el.onerror = () => reject(new Error("Không tải được " + src));
+          document.head.appendChild(el);
+        }))).catch((err) => { skulptPromise = null; throw err; });
+      }
+      return skulptPromise;
+    }
+
+    function executeSkulptPython(codeText, onAppendOutput, onComplete, onLoading) {
       if (!codeText || !codeText.trim()) {
         onAppendOutput("Chưa có đoạn mã Python nào để chạy.", true);
         onComplete(true);
         return;
       }
 
+      if (!isSkulptReady()) {
+        if (onLoading) onLoading(true);
+        loadSkulpt().then(() => {
+          if (onLoading) onLoading(false);
+          runSkulpt(codeText, onAppendOutput, onComplete);
+        }).catch(() => {
+          if (onLoading) onLoading(false);
+          onAppendOutput("Lỗi: Không tải được thư viện chạy Python. Hãy kiểm tra mạng rồi bấm Chạy thử lại.", true);
+          onComplete(true);
+        });
+        return;
+      }
+      runSkulpt(codeText, onAppendOutput, onComplete);
+    }
+
+    function runSkulpt(codeText, onAppendOutput, onComplete) {
       Sk.configure({
         output: function (text) {
           onAppendOutput(text, false);
@@ -778,6 +820,9 @@ const COLOR_KEYS = [
             stdoutEl.textContent = "(Chương trình chạy hoàn tất, không có dữ liệu in ra màn hình)";
             stdoutEl.classList.add("text-slate-500");
           }
+        },
+        (loading) => {
+          stdoutEl.textContent = loading ? "⏳ Đang tải trình chạy Python lần đầu, vui lòng đợi vài giây..." : "";
         }
       );
     };
@@ -826,6 +871,12 @@ const COLOR_KEYS = [
             state.postOutputs[postId].isEmptyHint = true;
           }
           renderPosts();
+        },
+        (loading) => {
+          if (!state.postOutputs[postId]) return;
+          state.postOutputs[postId].text = loading ? "⏳ Đang tải trình chạy Python lần đầu, vui lòng đợi vài giây..." : "";
+          const liveEl = document.getElementById(`post-stdout-${postId}`);
+          if (liveEl) liveEl.textContent = state.postOutputs[postId].text;
         }
       );
     };
@@ -886,8 +937,23 @@ const COLOR_KEYS = [
     function syncMonitorToServer(useBeacon = false) {
       if (state.role !== "student" || !state.roomId || !isConfigured) return;
       const now = Date.now();
-      if (!useBeacon && (now - state.lastMonitorSyncMs) < 2500) return;
+      if (!useBeacon) {
+        const wait = 2500 - (now - state.lastMonitorSyncMs);
+        if (wait > 0) {
+          // Hẹn gửi bù để KHÔNG mất lần thay đổi cuối cùng
+          if (!state.monitorSyncTimer) {
+            state.monitorSyncTimer = setTimeout(() => {
+              state.monitorSyncTimer = null;
+              syncMonitorToServer(false);
+            }, wait + 50);
+          }
+          return;
+        }
+        const snapshot = JSON.stringify(state.monitor);
+        if (snapshot === state.lastMonitorSent) return;   // không có gì mới
+      }
       state.lastMonitorSyncMs = now;
+      state.lastMonitorSent = JSON.stringify(state.monitor);
 
       const payload = JSON.stringify({
         action: "reportActivity",
@@ -953,8 +1019,11 @@ const COLOR_KEYS = [
         onStudentLeaveViewport();
       } else {
         onStudentReturnViewport();
+        resumePolling();
       }
     });
+
+    window.addEventListener("online", () => resumePolling());
 
     window.addEventListener("blur", () => {
       onStudentLeaveViewport();
@@ -1040,7 +1109,7 @@ const COLOR_KEYS = [
         panelDisc.classList.add("hidden");
         renderPerGroupProgress();
       }
-      lucide.createIcons();
+      refreshIcons();
     };
 
     window.setGroupFilter = (normKey) => {
@@ -1105,41 +1174,140 @@ const COLOR_KEYS = [
         state.lastTypingAt = now;
       }
 
-      renderPerGroupProgress();
+      // Thanh tiến độ chỉ cần vẽ lại khi đang xem tab "Theo dõi tiến độ"
+      if (state.activeMainTab === "progress") renderPerGroupProgress();
     };
 
-    async function callSheetApi(payload) {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      });
-      return await res.json();
+    // =========================================================================
+    // GỌI MÁY CHỦ: có giới hạn thời gian, thử lại an toàn, tự làm mới mỗi 15 giây
+    // =========================================================================
+    const POLL_MS = 15000;         // tự làm mới mỗi 15 giây, học sinh không cần bấm gì
+    const POLL_JITTER_MS = 2000;   // lệch ngẫu nhiên ±2 giây để cả lớp không gọi máy chủ cùng một lúc
+    // Chỉ thử lại tự động với thao tác mà gửi 2 lần vẫn cho cùng kết quả (createPost/addContribution đã có id chống trùng)
+    const RETRY_SAFE_ACTIONS = new Set([
+      "studentJoin", "teacherJoin", "reportActivity", "createPost", "updatePost", "addContribution",
+      "updateTotalGroups", "togglePublic", "toggleStrictMode", "toggleHighlight"
+    ]);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const newClientId = (prefix) => prefix + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+
+    async function callSheetApi(payload, opts = {}) {
+      const timeoutMs = opts.timeoutMs || 25000;
+      const maxTry = RETRY_SAFE_ACTIONS.has(payload.action) ? (opts.retries === undefined ? 1 : opts.retries) + 1 : 1;
+      let lastErr = null;
+
+      for (let attempt = 1; attempt <= maxTry; attempt++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload),
+            signal: ctrl.signal
+          });
+          const text = await res.text();
+          let data;
+          try { data = JSON.parse(text); } catch (e) { throw new Error("Máy chủ trả về dữ liệu không hợp lệ"); }
+          if (data && data.busy && attempt < maxTry) { await sleep(800 * attempt); continue; }
+          return data;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < maxTry) await sleep(600 * attempt);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      throw lastErr || new Error("Không kết nối được máy chủ");
     }
 
-    async function fetchBoardData() {
+    function markSync(ok, message) {
+      const dot = document.getElementById("sync-dot");
+      const text = document.getElementById("sync-text");
+      const box = document.getElementById("sync-indicator");
+      if (!dot || !text || !box) return;
+      if (ok) {
+        const t = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+        box.className = "inline-flex items-center gap-1.5 text-emerald-600 font-medium";
+        text.textContent = `Tự động cập nhật • ${t}`;
+      } else {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
+        box.className = "inline-flex items-center gap-1.5 text-amber-700 font-medium";
+        text.textContent = message || "Mất kết nối, đang thử lại...";
+      }
+    }
+
+    // ---- Vòng làm mới: dùng setTimeout nối tiếp (không bao giờ chồng 2 yêu cầu lên nhau) ----
+    function nextPollDelay() {
+      if (state.failCount > 0) return Math.min(60000, POLL_MS * Math.pow(2, Math.min(state.failCount, 2)));
+      return POLL_MS + (Math.random() * 2 - 1) * POLL_JITTER_MS;
+    }
+
+    function schedulePoll(delay) {
+      clearTimeout(state.pollTimer);
       if (!state.roomId) return;
+      state.pollTimer = setTimeout(pollTick, delay);
+    }
+
+    async function pollTick() {
+      if (!state.roomId) return;
+      if (document.hidden) return;          // tab đang ẩn -> tạm dừng, sẽ chạy lại khi quay về (resumePolling)
+      await fetchBoardData();
+      schedulePoll(nextPollDelay());
+    }
+
+    function resumePolling() {
+      if (!state.roomId) return;
+      clearTimeout(state.pollTimer);
+      if (Date.now() - state.lastFetchAt > 4000) pollTick();
+      else schedulePoll(nextPollDelay());
+    }
+
+    // Nhiều nơi gọi cùng lúc (sau khi đăng bài, đúng nhịp 15s...) -> gộp lại, không bao giờ chạy song song
+    function fetchBoardData() {
+      if (state.fetchPromise) {
+        state.fetchAgain = true;
+        return state.fetchPromise;
+      }
+      state.fetchPromise = (async () => {
+        try {
+          do {
+            state.fetchAgain = false;
+            await fetchBoardOnce();
+          } while (state.fetchAgain && state.roomId);
+        } finally {
+          state.fetchPromise = null;
+        }
+      })();
+      return state.fetchPromise;
+    }
+
+    async function fetchBoardOnce() {
+      if (!state.roomId) return;
+      const roomAtStart = state.roomId;
+      state.lastFetchAt = Date.now();
       try {
-        const queryParams = new URLSearchParams({
+        const data = await callSheetApi({
           action: "getBoard",
           roomId: state.roomId,
           role: state.role,
           groupKey: state.groupKey || "",
-          authorId: state.groupKey || "",
           groupName: state.groupName || "",
           memberName: state.memberName || "",
           memberId: myMemberId,
-          tabLeaves: String(state.monitor.tabLeaves || 0),
-          awaySeconds: String(state.monitor.awaySeconds || 0),
-          pasteCount: String(state.monitor.pasteCount || 0),
-          pastedChars: String(state.monitor.pastedChars || 0),
-          suspiciousPaste: state.monitor.suspiciousPaste ? "1" : "0",
           pin: state.teacherPin || "",
-          _t: String(Date.now())
-        });
-        const res = await fetch(`${SCRIPT_URL}?${queryParams.toString()}`);
-        const data = await res.json();
-        if (data.ok) {
+          since: state.lastVersion || ""      // máy chủ trả "unchanged" nếu chưa có gì mới
+        }, { retries: 0, timeoutMs: 20000 });
+
+        if (state.roomId !== roomAtStart) return;   // người dùng đã thoát phòng trong lúc chờ
+
+        if (data && data.ok) {
+          state.failCount = 0;
+          state.lastErrorToast = "";
+          markSync(true);
+          if (data.unchanged) return;
+          state.lastVersion = data.version || "";
           state.roomData = data.room;
           state.posts = data.posts || [];
           state.progressData = data.progress || null;
@@ -1147,10 +1315,27 @@ const COLOR_KEYS = [
           updateVisibilityUI();
           renderPerGroupProgress();
           renderPosts();
+        } else {
+          state.failCount = Math.min(state.failCount + 1, 2);
+          const msg = (data && data.error) || "Máy chủ báo lỗi";
+          markSync(false, msg);
+          if (state.lastErrorToast !== msg) { state.lastErrorToast = msg; showToast(msg, "error"); }
         }
       } catch (err) {
+        if (state.roomId !== roomAtStart) return;
+        state.failCount = Math.min(state.failCount + 1, 2);
+        markSync(false, "Mất kết nối, đang thử lại...");
         console.error("Lỗi đồng bộ:", err);
       }
+    }
+
+    // ---- Icon: chỉ xử lý các <i data-lucide> chưa chuyển, không vẽ lại icon cũ ----
+    function refreshIcons(root) {
+      if (!window.lucide) return;
+      const scope = root || document;
+      if (!scope.querySelector("[data-lucide]")) return;
+      lucide.createIcons({ root: scope });
+      scope.querySelectorAll("svg[data-lucide]").forEach((n) => n.removeAttribute("data-lucide"));
     }
 
     // =========================================================================
@@ -1331,7 +1516,7 @@ const COLOR_KEYS = [
       const scaleCeiling = Math.max(500, maxCharsInClass);
 
       const listContainer = document.getElementById("per-group-progress-list");
-      listContainer.innerHTML = allGroups.map((grp) => {
+      const progressHtml = allGroups.map((grp) => {
         const theme = resolveTheme(grp.cardColor);
         const isMyGroup = state.role === "student" && grp.normKey === myNormGroup;
         const isActive = grp.hasSubmittedOnServer || grp.postCount > 0 || grp.charLength > 0;
@@ -1374,7 +1559,7 @@ const COLOR_KEYS = [
         }
 
         const viewCodeBtnHtml = canJumpToCode
-          ? `<button type="button" onclick="jumpToGroupCode('${grp.normKey}')"
+          ? `<button type="button" data-key="${escapeHtml(grp.normKey)}" onclick="jumpToGroupCode(this.dataset.key)"
                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[11px] shadow-xs transition">
                <i data-lucide="code-2" class="w-3 h-3"></i> Xem bài & code
              </button>`
@@ -1408,7 +1593,12 @@ const COLOR_KEYS = [
         `;
       }).join("");
 
-      lucide.createIcons();
+      // Chỉ vẽ khi đang xem tab này và nội dung thật sự thay đổi
+      if (state.activeMainTab === "progress" && listContainer.dataset.sig !== progressHtml) {
+        listContainer.innerHTML = progressHtml;
+        listContainer.dataset.sig = progressHtml;
+        refreshIcons(listContainer);
+      }
     }
 
     window.changeTotalGroups = async (delta) => {
@@ -1510,7 +1700,7 @@ const COLOR_KEYS = [
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<span>Vào bảng thảo luận</span><i data-lucide="arrow-right" class="w-4 h-4"></i>`;
-        lucide.createIcons();
+        refreshIcons();
       }
     };
 
@@ -1548,7 +1738,7 @@ const COLOR_KEYS = [
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="key-round" class="w-4 h-4"></i><span>Mở bảng điều khiển Giáo viên</span>`;
-        lucide.createIcons();
+        refreshIcons();
       }
     };
 
@@ -1582,10 +1772,17 @@ const COLOR_KEYS = [
       }
 
       switchMainTab("discussion");
+      state.lastVersion = "";
+      state.failCount = 0;
       await fetchBoardData();
-      if (state.pollTimer) clearInterval(state.pollTimer);
-      state.pollTimer = setInterval(fetchBoardData, 3500);
-      lucide.createIcons();
+      schedulePoll(nextPollDelay());
+      refreshIcons();
+      // Học sinh: tải sẵn trình chạy Python lúc rảnh để lần "Chạy thử" đầu tiên không phải chờ
+      if (state.role === "student") {
+        const warm = () => loadSkulpt().catch(() => {});
+        if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 8000 });
+        else setTimeout(warm, 3000);
+      }
     }
 
     function updateVisibilityUI() {
@@ -1638,7 +1835,7 @@ const COLOR_KEYS = [
           banner.className = "border-b border-amber-200 bg-amber-50/80 px-4 py-2 text-sm text-amber-900";
           bannerContent.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="lock" class="w-4 h-4 text-amber-600 shrink-0"></i><span>Giáo viên đang bật chế độ làm việc độc lập. Các thành viên trong nhóm bấm nút <strong>Sửa bài</strong> trên thẻ của nhóm mình để cùng biên tập.</span></div>${strictTag}`;
         }
-        lucide.createIcons();
+        refreshIcons();
       }
     }
 
@@ -1781,6 +1978,7 @@ if (!content && !code) {
         } else {
           res = await callSheetApi({
             action: "createPost",
+            id: newClientId("post"),
             roomId: state.roomId,
             groupName: state.groupName,
             groupKey: state.groupKey,
@@ -1855,7 +2053,7 @@ if (!content && !code) {
       html += sortedGroups.map(([normKey, label]) => {
         const active = state.selectedGroupFilter === normKey;
         return `
-          <button type="button" onclick="setGroupFilter('${normKey}')"
+          <button type="button" data-key="${escapeHtml(normKey)}" onclick="setGroupFilter(this.dataset.key)"
             class="px-2.5 py-1 rounded-lg font-semibold transition ${
               active
                 ? 'bg-indigo-600 text-white shadow-xs'
@@ -1866,7 +2064,10 @@ if (!content && !code) {
         `;
       }).join("");
 
-      btnWrap.innerHTML = html;
+      if (btnWrap.dataset.sig !== html) {
+        btnWrap.innerHTML = html;
+        btnWrap.dataset.sig = html;
+      }
     }
 
     window.openNewComposer = () => {
@@ -1946,6 +2147,7 @@ if (!content && !code) {
 
       if (visiblePosts.length === 0) {
         grid.innerHTML = "";
+        postNodeCache.clear();
         emptyState.classList.remove("hidden");
         document.getElementById("empty-state-sub").textContent =
           state.role === "student" && !isPublic
@@ -1955,7 +2157,7 @@ if (!content && !code) {
       }
 
       emptyState.classList.add("hidden");
-      grid.innerHTML = visiblePosts.map(post => {
+      const cardItems = visiblePosts.map(post => {
         const isMine = checkIsMine(post);
         const isTeacher = state.role === "teacher";
         const likeCount = post.likeCount || 0;
@@ -2068,7 +2270,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
           ? "w-full p-6 sm:p-7"
           : "p-5";
 
-        return `
+        return { id: post.id, html: `
           <article class="w-full rounded-2xl border ${highlightCardClass} ${expandedCardClass} transition-all flex flex-col gap-3">
             <!-- Header thẻ -->
             <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-200/70">
@@ -2181,7 +2383,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
                     onpaste="handleComposerPaste(event)"
                     onkeydown="if(event.ctrlKey && event.key === 'Enter'){ submitMemberComment('${post.id}'); }"
                     placeholder="Nhập ý kiến bổ sung của riêng bạn vào thẻ nhóm..."
-                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none">${escapeHtml(commentDraft)}</textarea>
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
                   <div class="flex items-center justify-end gap-1.5">
                     <button type="button" onclick="toggleCommentBox('${post.id}', false)"
                       class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">
@@ -2197,14 +2399,11 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
               ` : ""}
             </div>
           </article>
-        `;
-      }).join("");
-
-      lucide.createIcons();
-      document.querySelectorAll("pre code").forEach((block) => {
-        hljs.highlightElement(block);
+        ` };
       });
-      if (focusedInputId) {
+
+      reconcilePosts(grid, cardItems);
+      if (focusedInputId && document.activeElement && document.activeElement.id !== focusedInputId) {
         const restoredEl = document.getElementById(focusedInputId);
         if (restoredEl) {
           restoredEl.focus();
@@ -2213,6 +2412,52 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
           }
         }
       }
+    }
+
+    // ---- Cập nhật lưới thẻ theo từng thẻ: thẻ không đổi thì GIỮ NGUYÊN (không nháy, không mất con trỏ) ----
+    const postNodeCache = new Map();   // id -> { sig, el }
+
+    function createPostNode(id, html) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html.trim();
+      const el = tpl.content.firstElementChild;
+      el.dataset.postId = id;
+      const ta = el.querySelector('textarea[id^="comment-input-"]');
+      if (ta) ta.value = state.commentDrafts[id] || "";     // bản nháp góp ý không nằm trong chữ ký so sánh
+      refreshIcons(el);
+      if (window.hljs) {
+        el.querySelectorAll("pre code").forEach((b) => { try { hljs.highlightElement(b); } catch (e) {} });
+      }
+      return el;
+    }
+
+    function reconcilePosts(grid, items) {
+      const keep = new Set();
+      const ordered = [];
+
+      for (const it of items) {
+        keep.add(it.id);
+        const entry = postNodeCache.get(it.id);
+        if (entry && entry.sig === it.html) { ordered.push(entry.el); continue; }
+
+        const el = createPostNode(it.id, it.html);
+        if (entry && entry.el.parentNode === grid) entry.el.replaceWith(el);   // giữ nguyên vị trí cũ
+        else grid.appendChild(el);
+        postNodeCache.set(it.id, { sig: it.html, el });
+        ordered.push(el);
+      }
+
+      for (const [id, entry] of postNodeCache) {
+        if (!keep.has(id)) { entry.el.remove(); postNodeCache.delete(id); }
+      }
+
+      // Sắp xếp lại đúng thứ tự: chỉ di chuyển thẻ nào thật sự lệch vị trí
+      let cursor = grid.firstElementChild;
+      for (const el of ordered) {
+        if (el === cursor) cursor = cursor.nextElementSibling;
+        else grid.insertBefore(el, cursor);
+      }
+      while (cursor) { const nx = cursor.nextElementSibling; cursor.remove(); cursor = nx; }
     }
 
     window.toggleHighlight = async (postId, currentVal) => {
@@ -2231,7 +2476,10 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
     };
 
     window.deletePost = async (postId) => {
-      if (!confirm("Bạn có chắc muốn xóa thẻ bài này không?")) return;
+      state.isRunningPythonPrompt = true;   // hộp thoại xác nhận làm cửa sổ mất focus -> đừng tính là rời tab
+      const sure = confirm("Bạn có chắc muốn xóa thẻ bài này không?");
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 300);
+      if (!sure) return;
       try {
         const res = await callSheetApi({
           action: "deletePost",
@@ -2291,6 +2539,7 @@ window.toggleCommentBox = (postId, forceState = null) => {
         const res = await callSheetApi({
           action: "addContribution",
           id: postId,
+          cid: newClientId("c"),
           roomId: state.roomId,
           groupKey: state.groupKey,
           groupName: state.groupName,
@@ -2315,7 +2564,7 @@ window.toggleCommentBox = (postId, forceState = null) => {
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = `<i data-lucide="send" class="w-3 h-3"></i><span>Gửi ý kiến</span>`;
-          lucide.createIcons();
+          refreshIcons();
         }
       }
     };
@@ -2379,7 +2628,14 @@ updateStudentComposerVisibility();
       if (state.role === "student" && state.roomId) {
         syncMonitorToServer(true);
       }
-      if (state.pollTimer) clearInterval(state.pollTimer);
+      clearTimeout(state.pollTimer);
+      clearTimeout(state.monitorSyncTimer);
+      state.monitorSyncTimer = null;
+      state.fetchAgain = false;
+      state.lastVersion = "";
+      state.failCount = 0;
+      postNodeCache.clear();
+      document.getElementById("posts-grid").innerHTML = "";
       state.posts = [];
       state.postOutputs = {};
       state.roomData = null;
@@ -2438,7 +2694,7 @@ updateStudentComposerVisibility();
       }, 3600);
     }
 
-    lucide.createIcons();
+    refreshIcons();
   </script>
 </body>
 </html>
