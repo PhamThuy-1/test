@@ -194,6 +194,14 @@
               <span id="strict-status-text">Giám sát: Bật</span>
             </button>
 
+            <!-- Công tắc Hiện / Ẩn khung nhập code Python (mặc định: ẩn) -->
+            <button id="btn-toggle-code-mode" type="button" onclick="toggleCodeMode()"
+              title="Bật khi học môn lập trình; tắt (ẩn hẳn khung Python) khi dùng cho các môn khác"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200">
+              <i data-lucide="terminal" class="w-4 h-4"></i>
+              <span id="code-mode-text">Python: Ẩn</span>
+            </button>
+
             <button type="button" onclick="copyInviteLink()" title="Sao chép link gửi cho học sinh"
               class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition">
               <i data-lucide="link" class="w-4 h-4"></i>
@@ -314,6 +322,22 @@
                 </div>
                 <pre id="composer-python-stdout" class="p-3 text-xs font-mono whitespace-pre-wrap break-words leading-relaxed text-slate-800 max-h-48 overflow-y-auto"></pre>
               </div>
+            </div>
+
+            <!-- TỆP ĐÍNH KÈM -->
+            <div id="attach-area" class="pt-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-attach" onclick="pickAttachment()"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed">
+                  <i data-lucide="paperclip" class="w-4 h-4 text-indigo-600"></i>
+                  <span>Đính kèm tệp</span>
+                </button>
+                <span class="text-[11px] text-slate-400">Tối đa 3 tệp • ảnh, PDF, Word, Excel, PowerPoint, txt, csv, py • mỗi tệp ≤ 4 MB</span>
+              </div>
+              <input type="file" id="attach-input" class="hidden" multiple
+                accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.py,.docx,.xlsx,.pptx"
+                onchange="handleAttachInput(this)" />
+              <ul id="attach-list" class="space-y-1"></ul>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -491,6 +515,11 @@
       const explicitCode = String(post.code || "").replace(/\s+$/, "");
       const rawContent = String(post.content || "").trim();
 
+      // GV đã ẩn khung Python: coi toàn bộ là nội dung chữ, không hiện khối code / nút chạy thử
+      if (state.roomData && state.roomData.codeEnabled !== true) {
+        return { displayContent: rawContent, displayCode: "", autoDetected: false };
+      }
+
       if (explicitCode) {
         return {
           displayContent: rawContent,
@@ -658,6 +687,7 @@ const COLOR_KEYS = [
       monitorSyncTimer: null,
       lastMonitorSent: "",
       lastErrorToast: "",
+      composerFiles: [],
       composerFocused: false,
       lastTypingAt: 0,
       prevLiveLen: 0,
@@ -1132,7 +1162,7 @@ const COLOR_KEYS = [
       const t = (document.getElementById("post-title")?.value || "").trim().length;
       const c = (document.getElementById("post-content")?.value || "").trim().length;
       // Luôn tính độ dài code Python bất kể khung code đang mở hay thu gọn
-      const code = (document.getElementById("post-code")?.value || "").trim().length;
+      const code = getLiveCode().length;
       return t + c + code;
     }
 
@@ -1341,6 +1371,8 @@ const COLOR_KEYS = [
     // =========================================================================
     // RENDER THANH TIẾN ĐỘ RIÊNG CHO TỪNG NHÓM (MÀU THEO MÀU THẺ ĐÃ CHỌN)
     // =========================================================================
+    const PROGRESS_FULL_CHARS = 3000;
+
     function renderPerGroupProgress() {
       const prog = state.progressData;
       const isPublic = state.roomData?.isPublic === true;
@@ -1425,7 +1457,7 @@ const COLOR_KEYS = [
           entry.cardColor = (liveComposerColor && CARD_THEMES[liveComposerColor]) ? liveComposerColor : entry.cardColor;
           const liveT = (document.getElementById("post-title")?.value || "").trim();
           const liveC = (document.getElementById("post-content")?.value || "").trim();
-          const liveCode = (document.getElementById("post-code")?.value || "").trim();
+          const liveCode = getLiveCode();
           combinedText = `${liveT} ${liveC} ${liveCode}`.trim();
           if (liveCode.length > 0) entry.hasCode = true;
         } else if (codeStr.length > 0) {
@@ -1466,7 +1498,7 @@ const COLOR_KEYS = [
             myEntry.charLength += liveComposerLen;
             const liveT = (document.getElementById("post-title")?.value || "").trim();
             const liveC = (document.getElementById("post-content")?.value || "").trim();
-            const liveCode = (document.getElementById("post-code")?.value || "").trim();
+            const liveCode = getLiveCode();
             const liveCombined = `${liveT} ${liveC} ${liveCode}`.trim();
             myEntry.wordCount += liveCombined ? liveCombined.split(/\s+/).length : 0;
             if (liveCode.length > 0) myEntry.hasCode = true;
@@ -1509,11 +1541,11 @@ const COLOR_KEYS = [
 
       document.getElementById("progress-subtitle").textContent =
         joinedTotal > 0
-          ? `Có ${joinedTotal} thành viên đã vào phòng • Màu thanh tiến độ khớp với màu thẻ từng nhóm đã chọn`
-          : `Màu thanh tiến độ khớp với màu thẻ từng nhóm đã chọn và co giãn theo độ dài nội dung`;
+          ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
+          : `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
 
-      const maxCharsInClass = allGroups.reduce((mx, g) => Math.max(mx, g.charLength), 0);
-      const scaleCeiling = Math.max(500, maxCharsInClass);
+      // Mốc cố định: đạt PROGRESS_FULL_CHARS ký tự = 100% (không so với nhóm dài nhất nữa)
+      const scaleCeiling = PROGRESS_FULL_CHARS;
 
       const listContainer = document.getElementById("per-group-progress-list");
       const progressHtml = allGroups.map((grp) => {
@@ -1543,7 +1575,7 @@ const COLOR_KEYS = [
         } else {
           const rawPct = Math.round((grp.charLength / scaleCeiling) * 100);
           widthPercent = grp.charLength > 0 ? Math.max(4, Math.min(100, rawPct)) : 0;
-          lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ)`;
+          lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ) • ${Math.min(100, rawPct)}%`;
           statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
         }
 
@@ -1623,16 +1655,63 @@ const COLOR_KEYS = [
 
    
 
+    function isCodeEnabled() {
+      return state.roomData ? state.roomData.codeEnabled === true : false;
+    }
+
+    // Nội dung ô code đang soạn (rỗng nếu GV đã ẩn khung Python)
+    function getLiveCode() {
+      return isCodeEnabled() ? (document.getElementById("post-code")?.value || "").trim() : "";
+    }
+
     window.toggleCodeDrawer = (forceState = null) => {
       state.codeDrawerOpen = forceState !== null ? forceState : !state.codeDrawerOpen;
       const drawer = document.getElementById("code-drawer");
       const btnText = document.getElementById("btn-toggle-code-text");
-      if (state.codeDrawerOpen) {
-        drawer.classList.remove("hidden");
-        btnText.textContent = "Thu gọn khung Code";
-      } else {
-        drawer.classList.add("hidden");
-        btnText.textContent = "Mở khung Code Python";
+      drawer.classList.toggle("hidden", !(isCodeEnabled() && state.codeDrawerOpen));
+      btnText.textContent = state.codeDrawerOpen ? "Thu gọn khung Code" : "Mở khung Code Python";
+    };
+
+    let skulptWarmed = false;
+    function applyCodeMode() {
+      const enabled = isCodeEnabled();
+      const btn = document.getElementById("btn-toggle-code");
+      if (btn) btn.classList.toggle("hidden", !enabled);
+      toggleCodeDrawer(state.codeDrawerOpen);
+      // Học sinh: tải sẵn trình chạy Python lúc rảnh (chỉ khi GV đã bật Python)
+      if (enabled && state.role === "student" && !skulptWarmed) {
+        skulptWarmed = true;
+        const warm = () => loadSkulpt().catch(() => {});
+        if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 8000 });
+        else setTimeout(warm, 3000);
+      }
+    }
+
+    window.toggleCodeMode = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const prev = state.roomData.codeEnabled === true;
+      const next = !prev;
+      state.roomData.codeEnabled = next;
+      updateVisibilityUI();
+      renderPerGroupProgress();
+      renderPosts();
+      try {
+        const res = await callSheetApi({
+          action: "toggleCodeEnabled",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          codeEnabled: next
+        });
+        if (!res.ok) throw new Error(res.error || "Lỗi cập nhật");
+        showToast(next
+          ? "Đã hiện khung nhập code Python cho học sinh."
+          : "Đã ẩn hẳn khung Python (code đã nộp vẫn được giữ nguyên, hiện lại khi bật).", "info");
+      } catch (err) {
+        state.roomData.codeEnabled = prev;
+        updateVisibilityUI();
+        renderPerGroupProgress();
+        renderPosts();
+        showToast(err.message || "Không thể đổi chế độ Python!", "error");
       }
     };
 
@@ -1777,20 +1856,24 @@ const COLOR_KEYS = [
       await fetchBoardData();
       schedulePoll(nextPollDelay());
       refreshIcons();
-      // Học sinh: tải sẵn trình chạy Python lúc rảnh để lần "Chạy thử" đầu tiên không phải chờ
-      if (state.role === "student") {
-        const warm = () => loadSkulpt().catch(() => {});
-        if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 8000 });
-        else setTimeout(warm, 3000);
-      }
     }
 
     function updateVisibilityUI() {
       if (!state.roomData) return;
       const isPublic = state.roomData.isPublic === true;
       const strictMode = state.roomData.strictMode !== false;
+      const codeOn = state.roomData.codeEnabled === true;
+      applyCodeMode();
 
       if (state.role === "teacher") {
+        const codeBtn = document.getElementById("btn-toggle-code-mode");
+        const codeText = document.getElementById("code-mode-text");
+        if (codeBtn && codeText) {
+          codeBtn.className = codeOn
+            ? "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+            : "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200";
+          codeText.textContent = codeOn ? "Python: Bật" : "Python: Ẩn";
+        }
         const btn = document.getElementById("btn-toggle-public");
         const icon = document.getElementById("toggle-status-icon");
         const text = document.getElementById("toggle-status-text");
@@ -1827,7 +1910,7 @@ const COLOR_KEYS = [
           pill.innerHTML = `<span>🔓 Đang mở toàn lớp</span>`;
 
           banner.className = "border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-sm text-emerald-800";
-          bannerContent.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="heart" class="w-4 h-4 text-rose-500 shrink-0"></i><span><strong>Đã mở công khai:</strong> Bạn có thể xem bài làm, chạy thử code và bấm <strong>Thả tim</strong> cho các thẻ bài hữu ích!</span></div>${strictTag}`;
+          bannerContent.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="heart" class="w-4 h-4 text-rose-500 shrink-0"></i><span><strong>Đã mở công khai:</strong> Bạn có thể xem bài và tệp đính kèm của các nhóm${codeOn ? ", chạy thử code" : ""} rồi bấm <strong>Thả tim</strong> cho thẻ hữu ích. Bài làm đã được <strong>khóa chỉnh sửa</strong>.</span></div>${strictTag}`;
         } else {
           pill.className = "px-3 py-1 rounded-full text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-800 flex items-center gap-1.5";
           pill.innerHTML = `<span>🔒 Làm việc độc lập</span>`;
@@ -1858,7 +1941,7 @@ const COLOR_KEYS = [
           showToast(res.error || "Lỗi cập nhật trạng thái!", "error");
           return;
         }
-        showToast(nextState ? "Đã mở công khai! Cả lớp có thể xem và thả tim bài làm." : "Đã khóa ẩn bài các nhóm!", "success");
+        showToast(nextState ? "Đã mở công khai! Cả lớp xem và thả tim được; các nhóm không sửa bài được nữa." : "Đã ẩn bài các nhóm; các nhóm có thể sửa bài trở lại.", "success");
       } catch (err) {
         showToast("Lỗi cập nhật trạng thái!", "error");
       }
@@ -1939,12 +2022,17 @@ const COLOR_KEYS = [
       const title = "";
 const content = document.getElementById("post-content").value.trim();
 // Luôn lấy nội dung code Python kể cả khi người dùng bấm thu gọn khung code
-const code = document.getElementById("post-code").value.replace(/\s+$/, "");
+const code = isCodeEnabled() ? document.getElementById("post-code").value.replace(/\s+$/, "") : "";
 const cardColor = getDefaultColorForGroup(state.groupName);
 const editId = document.getElementById("edit-post-id").value;
 
-if (!content && !code) {
-  showToast("Vui lòng nhập nội dung thảo luận hoặc code Python trước khi đăng!", "error");
+if (state.composerFiles.some((f) => f.status === "uploading")) {
+  showToast("Tệp đính kèm đang tải lên, vui lòng đợi xong rồi hãy đăng!", "info");
+  return;
+}
+const fileIds = state.composerFiles.filter((f) => f.status === "ok").map((f) => f.id);
+if (!content && !code && fileIds.length === 0) {
+  showToast("Vui lòng nhập nội dung thảo luận (hoặc đính kèm tệp) trước khi đăng!", "error");
   return;
 }
       const btn = document.getElementById("btn-submit-post");
@@ -1967,6 +2055,7 @@ if (!content && !code) {
             content,
             code,
             cardColor,
+            files: fileIds,
             monitor: state.monitor
           });
           if (!res.ok) {
@@ -1989,6 +2078,7 @@ if (!content && !code) {
             content,
             code,
             cardColor,
+            files: fileIds,
             monitor: state.monitor
           });
           if (!res.ok) {
@@ -2093,6 +2183,13 @@ if (!content && !code) {
         return;
       }
 
+      // Giáo viên đã mở công khai -> khóa soạn thảo (bài các nhóm được giữ nguyên để cả lớp xem và thả tim)
+      if (state.roomData?.isPublic === true) {
+        composer.classList.add("hidden");
+        collapsedBar.classList.add("hidden");
+        return;
+      }
+
       const isEditing = Boolean(document.getElementById("edit-post-id").value);
       const hasMyGroupPost = state.posts.some(p => checkIsMine(p));
 
@@ -2160,6 +2257,17 @@ if (!content && !code) {
       const cardItems = visiblePosts.map(post => {
         const isMine = checkIsMine(post);
         const isTeacher = state.role === "teacher";
+        const canEdit = isMine && !isPublic;      // công khai = khóa chỉnh sửa
+        const postFiles = Array.isArray(post.files) ? post.files : [];
+        const filesHtml = postFiles.length ? `
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+              <span>Tệp đính kèm (${postFiles.length})</span>
+            </div>
+            <div class="flex flex-wrap gap-2">${postFiles.map((f) => fileChipHtml(post.id, f)).join("")}</div>
+          </div>
+        ` : "";
         const likeCount = post.likeCount || 0;
         const isLiked = Boolean(post.isLikedByMe);
         const editors = Array.isArray(post.editors) ? post.editors : [];
@@ -2292,7 +2400,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
                   </button>
                 ` : ""}
 
-                ${isMine ? `
+                ${canEdit ? `
                   <button type="button" onclick="startEditPost('${post.id}')" title="Chỉnh sửa tiếp bài của nhóm"
                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200/80 transition">
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -2300,7 +2408,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
                   </button>
                 ` : ""}
 
-                ${(isTeacher || isMine) ? `
+                ${(isTeacher || canEdit) ? `
                   <button type="button" onclick="deletePost('${post.id}')" title="Xóa thẻ"
                     class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-100/70 hover:text-rose-600 transition">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -2352,6 +2460,8 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
               </div>
             ` : ""}
 
+           ${filesHtml}
+
            ${contributionsHtml}
 
             ${teacherMonitorHtml}
@@ -2365,7 +2475,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
                 </span>
 
                 <div class="flex items-center gap-2">
-                  ${isMine ? `
+                  ${canEdit ? `
                     <button type="button" onclick="toggleCommentBox('${post.id}')"
                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
                       <i data-lucide="message-square-plus" class="w-3.5 h-3.5"></i>
@@ -2376,7 +2486,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
                 </div>
               </div>
 
-              ${(isMine && isCommentOpen) ? `
+              ${(canEdit && isCommentOpen) ? `
                 <div class="p-2.5 rounded-xl bg-white border border-indigo-200 shadow-xs space-y-2">
                     <textarea id="comment-input-${post.id}" rows="2"
                     oninput="saveCommentDraft('${post.id}', this.value)"
@@ -2418,9 +2528,11 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
     const postNodeCache = new Map();   // id -> { sig, el }
 
     function createPostNode(id, html) {
-      const tpl = document.createElement("template");
-      tpl.innerHTML = html.trim();
-      const el = tpl.content.firstElementChild;
+      // Tạo bằng chính document của trang (không dùng <template>) để các onclick trong thẻ luôn hoạt động
+      const holder = document.createElement("div");
+      holder.innerHTML = html.trim();
+      const el = holder.firstElementChild;
+      holder.removeChild(el);
       el.dataset.postId = id;
       const ta = el.querySelector('textarea[id^="comment-input-"]');
       if (ta) ta.value = state.commentDrafts[id] || "";     // bản nháp góp ý không nằm trong chữ ký so sánh
@@ -2459,6 +2571,248 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
       }
       while (cursor) { const nx = cursor.nextElementSibling; cursor.remove(); cursor = nx; }
     }
+
+    // =========================================================================
+    // TỆP ĐÍNH KÈM
+    // =========================================================================
+    const MAX_FILES_PER_POST = 3;
+    const MAX_FILE_BYTES = 4 * 1024 * 1024;
+    const FILE_EXT_OK = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "csv", "py", "docx", "xlsx", "pptx"];
+
+    function formatBytes(n) {
+      n = Number(n) || 0;
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+      return `${(n / 1048576).toFixed(1)} MB`;
+    }
+
+    function fileIconName(mime, name) {
+      if (/^image\//.test(mime || "")) return "image";
+      if (mime === "application/pdf" || /\.(pdf|txt|csv|py|docx)$/i.test(name || "")) return "file-text";
+      return "file";
+    }
+
+    function fileChipHtml(postId, f) {
+      return `<button type="button" data-post="${escapeHtml(postId)}" data-file="${escapeHtml(f.id)}"
+        onclick="openPostFile(this.dataset.post, this.dataset.file)" title="Bấm để xem: ${escapeHtml(f.name)}"
+        class="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1.5 rounded-lg bg-white/90 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs text-slate-700 transition">
+        <i data-lucide="${fileIconName(f.mime, f.name)}" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+        <span class="truncate max-w-[14rem]">${escapeHtml(f.name)}</span>
+        <span class="text-slate-400 shrink-0">${formatBytes(f.size)}</span>
+      </button>`;
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = () => reject(new Error("Không đọc được tệp"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Ảnh lớn (chụp bằng điện thoại...) được thu nhỏ trước khi gửi để tải lên nhanh
+    async function maybeCompressImage(file) {
+      if (!/^image\/(png|jpe?g|webp)$/.test(file.type) || file.size < 600 * 1024) return file;
+      try {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+        if (blob && blob.size < file.size) {
+          return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+        }
+      } catch (e) { /* dùng tệp gốc */ }
+      return file;
+    }
+
+    window.pickAttachment = () => {
+      const active = state.composerFiles.filter((f) => f.status !== "error").length;
+      if (active >= MAX_FILES_PER_POST) {
+        showToast(`Mỗi thẻ chỉ đính kèm tối đa ${MAX_FILES_PER_POST} tệp!`, "info");
+        return;
+      }
+      // Hộp chọn tệp làm cửa sổ mất focus -> đừng tính là "rời tab"
+      state.isRunningPythonPrompt = true;
+      const release = () => setTimeout(() => { state.isRunningPythonPrompt = false; }, 700);
+      const input = document.getElementById("attach-input");
+      window.addEventListener("focus", release, { once: true });
+      input.addEventListener("cancel", release, { once: true });
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 60000);   // chốt an toàn
+      input.click();
+    };
+
+    window.handleAttachInput = async (input) => {
+      const files = Array.from(input.files || []);
+      input.value = "";
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 700);
+      for (const f of files) await addAttachment(f);
+    };
+
+    async function addAttachment(file0) {
+      const active = state.composerFiles.filter((f) => f.status !== "error").length;
+      if (active >= MAX_FILES_PER_POST) {
+        showToast(`Mỗi thẻ chỉ đính kèm tối đa ${MAX_FILES_PER_POST} tệp!`, "info");
+        return;
+      }
+      const ext = (file0.name.includes(".") ? file0.name.split(".").pop() : "").toLowerCase();
+      if (!FILE_EXT_OK.includes(ext)) {
+        showToast(`Không nhận tệp .${ext || "?"}. Chỉ nhận: ${FILE_EXT_OK.join(", ")}.`, "error");
+        return;
+      }
+      const entry = { key: newClientId("f"), id: "", name: file0.name, size: file0.size, mime: "", status: "uploading", error: "" };
+      state.composerFiles.push(entry);
+      renderAttachList();
+      try {
+        const file = await maybeCompressImage(file0);
+        if (file.size > MAX_FILE_BYTES) throw new Error("Tệp lớn hơn 4 MB");
+        entry.name = file.name; entry.size = file.size;
+        renderAttachList();
+        const data = await fileToBase64(file);
+        const res = await callSheetApi({
+          action: "uploadFile",
+          roomId: state.roomId,
+          groupKey: state.groupKey,
+          groupName: state.groupName,
+          memberId: myMemberId,
+          memberName: state.memberName,
+          name: file.name,
+          data
+        }, { timeoutMs: 90000, retries: 0 });
+        if (!res.ok) throw new Error(res.error || "Không tải lên được");
+        Object.assign(entry, { id: res.file.id, name: res.file.name, size: res.file.size, mime: res.file.mime, status: "ok" });
+      } catch (err) {
+        entry.status = "error";
+        entry.error = (err && err.message) || "Lỗi tải tệp";
+      }
+      renderAttachList();
+    }
+
+    window.removeAttachment = (key) => {
+      state.composerFiles = state.composerFiles.filter((f) => f.key !== key);
+      renderAttachList();
+    };
+
+    function renderAttachList() {
+      const ul = document.getElementById("attach-list");
+      if (!ul) return;
+      ul.innerHTML = state.composerFiles.map((f) => {
+        const tone = f.status === "error" ? "border-rose-200 bg-rose-50 text-rose-700"
+          : f.status === "uploading" ? "border-amber-200 bg-amber-50 text-amber-800"
+          : "border-slate-200 bg-white text-slate-700";
+        const info = f.status === "uploading" ? "Đang tải lên..."
+          : f.status === "error" ? escapeHtml(f.error || "Lỗi") : formatBytes(f.size);
+        return `<li class="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg border ${tone}">
+          <i data-lucide="${fileIconName(f.mime, f.name)}" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate font-medium">${escapeHtml(f.name)}</span>
+          <span class="shrink-0 ${f.status === "uploading" ? "animate-pulse" : "opacity-80"}">${info}</span>
+          <button type="button" data-key="${escapeHtml(f.key)}" onclick="removeAttachment(this.dataset.key)" title="Bỏ tệp này"
+            class="ml-auto p-0.5 rounded hover:bg-black/5 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+        </li>`;
+      }).join("");
+      refreshIcons(ul);
+      const btn = document.getElementById("btn-attach");
+      if (btn) btn.disabled = state.composerFiles.filter((f) => f.status !== "error").length >= MAX_FILES_PER_POST;
+    }
+
+    // ---- Xem tệp: tải về qua máy chủ (đã kiểm tra quyền) rồi hiện ngay trong cửa sổ xem ----
+    const fileViewCache = new Map();   // fileId -> { url, name, mime, blob }
+
+    function setViewerBody(node) {
+      const body = document.getElementById("file-viewer-body");
+      body.replaceChildren(node);
+    }
+
+    function viewerMessage(text, isError) {
+      const p = document.createElement("p");
+      p.className = "text-sm " + (isError ? "text-rose-600" : "text-slate-500");
+      p.textContent = text;
+      setViewerBody(p);
+    }
+
+    window.closeFileViewer = () => {
+      const v = document.getElementById("file-viewer");
+      v.classList.add("hidden");
+      v.classList.remove("flex");
+      document.getElementById("file-viewer-body").replaceChildren();
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFileViewer(); });
+
+    window.openPostFile = async (postId, fileId) => {
+      const post = state.posts.find((p) => p.id === postId);
+      const meta = post && (post.files || []).find((f) => f.id === fileId);
+      if (!meta) return;
+
+      const viewer = document.getElementById("file-viewer");
+      viewer.classList.remove("hidden");
+      viewer.classList.add("flex");
+      document.getElementById("file-viewer-title").textContent = meta.name;
+      const dl = document.getElementById("file-viewer-download");
+      dl.classList.add("hidden");
+      dl.classList.remove("inline-flex");
+      refreshIcons(viewer);
+      viewerMessage("Đang tải tệp...", false);
+
+      try {
+        let entry = fileViewCache.get(fileId);
+        if (!entry) {
+          const res = await callSheetApi({
+            action: "getFile",
+            roomId: state.roomId,
+            fileId,
+            role: state.role,
+            pin: state.teacherPin || "",
+            groupKey: state.groupKey || "",
+            groupName: state.groupName || "",
+            memberId: myMemberId
+          }, { timeoutMs: 60000, retries: 0 });
+          if (!res.ok) throw new Error(res.error || "Không mở được tệp");
+          const bin = atob(res.data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: res.mime || "application/octet-stream" });
+          entry = { url: URL.createObjectURL(blob), name: res.name || meta.name, mime: res.mime || "", blob };
+          fileViewCache.set(fileId, entry);
+          if (fileViewCache.size > 10) {
+            const oldestKey = fileViewCache.keys().next().value;
+            URL.revokeObjectURL(fileViewCache.get(oldestKey).url);
+            fileViewCache.delete(oldestKey);
+          }
+        }
+        if (viewer.classList.contains("hidden")) return;   // người dùng đã đóng cửa sổ trong lúc chờ
+
+        dl.href = entry.url;
+        dl.download = entry.name;
+        dl.classList.remove("hidden");
+        dl.classList.add("inline-flex");
+
+        if (/^image\//.test(entry.mime)) {
+          const img = document.createElement("img");
+          img.src = entry.url; img.alt = entry.name;
+          img.className = "max-w-full max-h-[75vh] mx-auto rounded-lg";
+          setViewerBody(img);
+        } else if (entry.mime === "application/pdf") {
+          const frame = document.createElement("iframe");
+          frame.src = entry.url; frame.title = entry.name;
+          frame.className = "w-full h-[75vh] rounded-lg border border-slate-200";
+          setViewerBody(frame);
+        } else if (/^text\//.test(entry.mime)) {
+          const pre = document.createElement("pre");
+          pre.className = "text-xs font-mono whitespace-pre-wrap break-words text-slate-800 bg-slate-50 border border-slate-200 rounded-lg p-3";
+          pre.textContent = await entry.blob.text();
+          setViewerBody(pre);
+        } else {
+          viewerMessage("Loại tệp này không xem trực tiếp được. Hãy bấm \"Tải về\" để mở bằng Word/Excel/PowerPoint trên máy.", false);
+        }
+      } catch (err) {
+        viewerMessage((err && err.message) || "Không mở được tệp", true);
+      }
+    };
 
     window.toggleHighlight = async (postId, currentVal) => {
       try {
@@ -2579,6 +2933,10 @@ window.toggleCommentBox = (postId, forceState = null) => {
       document.getElementById("post-code").value = effective.displayCode;
       toggleCodeDrawer(true);
       clearComposerOutput();
+      state.composerFiles = (Array.isArray(post.files) ? post.files : []).map((f) => ({
+        key: newClientId("f"), id: f.id, name: f.name, size: f.size, mime: f.mime, status: "ok"
+      }));
+      renderAttachList();
 
       document.getElementById("composer-heading").textContent = "Chỉnh sửa thẻ thảo luận của nhóm";
       document.getElementById("btn-submit-post-text").textContent = "Lưu thay đổi";
@@ -2588,7 +2946,7 @@ window.toggleCommentBox = (postId, forceState = null) => {
       state.prevLiveLen = getLiveComposerLength();
       handleLiveTyping();
       document.getElementById("student-composer").scrollIntoView({ behavior: "smooth" });
-      document.getElementById("post-code").focus();
+      (isCodeEnabled() ? document.getElementById("post-code") : document.getElementById("post-content")).focus();
     };
 
     window.resetComposer = () => {
@@ -2599,6 +2957,8 @@ updateStudentComposerVisibility();
       document.getElementById("post-code").value = "";
       toggleCodeDrawer(true);
       clearComposerOutput();
+      state.composerFiles = [];
+      renderAttachList();
 
       document.getElementById("composer-heading").textContent = "Tạo thẻ thảo luận mới";
       document.getElementById("btn-submit-post-text").textContent = "Đăng thẻ bài";
@@ -2635,6 +2995,11 @@ updateStudentComposerVisibility();
       state.lastVersion = "";
       state.failCount = 0;
       postNodeCache.clear();
+      state.composerFiles = [];
+      renderAttachList();
+      closeFileViewer();
+      fileViewCache.forEach((e) => URL.revokeObjectURL(e.url));
+      fileViewCache.clear();
       document.getElementById("posts-grid").innerHTML = "";
       state.posts = [];
       state.postOutputs = {};
@@ -2696,5 +3061,24 @@ updateStudentComposerVisibility();
 
     refreshIcons();
   </script>
+  <!-- CỬA SỔ XEM TỆP ĐÍNH KÈM -->
+  <div id="file-viewer" class="fixed inset-0 z-40 hidden bg-slate-900/70 backdrop-blur-sm p-3 sm:p-6 items-center justify-center"
+    onclick="if (event.target === this) closeFileViewer()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="paperclip" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+          <span id="file-viewer-title" class="font-semibold text-slate-800 text-sm truncate"></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="file-viewer-download" href="#" class="hidden items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Tải về</span>
+          </a>
+          <button type="button" onclick="closeFileViewer()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold transition">Đóng</button>
+        </div>
+      </div>
+      <div id="file-viewer-body" class="p-4 overflow-auto flex-1 text-sm text-slate-700"></div>
+    </div>
+  </div>
 </body>
 </html>
