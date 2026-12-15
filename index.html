@@ -170,8 +170,6 @@
             <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5 flex-wrap">
               <span id="board-role-label" class="font-medium text-indigo-600">Vai trò</span>
               <span>•</span>
-              <span id="board-post-count">0 thẻ bài</span>
-              <span>•</span>
               <span id="sync-indicator" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="Bảng tự cập nhật, không cần bấm nút"><span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span><span id="sync-text">Đang kết nối...</span></span>
             </div>
           </div>
@@ -1604,7 +1602,6 @@ const COLOR_KEYS = [
                 <span class="w-2.5 h-2.5 rounded-full ${dotClass} shrink-0"></span>
                 <span class="font-bold text-slate-900 text-sm">${escapeHtml(grp.groupName)}</span>
                 ${isMyGroup ? `<span class="px-2 py-0.5 text-[10px] font-bold bg-indigo-600 text-white rounded-md">Nhóm bạn</span>` : ""}
-                ${statusTag}
                 ${grp.hasCode ? `<span class="px-2 py-0.5 text-[10px] font-semibold bg-slate-200/80 text-slate-700 rounded-md">+ Code Python</span>` : ""}
                 ${teacherAlertBadges}
               </div>
@@ -2220,8 +2217,6 @@ if (!content && !code && fileIds.length === 0) {
       if (state.role === "student" && !isPublic) {
         basePosts = state.posts.filter(p => checkIsMine(p));
       }
-
-      document.getElementById("board-post-count").textContent = `${basePosts.length} thẻ bài`;
       document.getElementById("badge-tab-discussion").textContent = `${basePosts.length}`;
 
       renderGroupFilterBar(basePosts);
