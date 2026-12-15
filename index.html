@@ -332,7 +332,7 @@
                   <i data-lucide="paperclip" class="w-4 h-4 text-indigo-600"></i>
                   <span>Đính kèm tệp</span>
                 </button>
-                <span class="text-[11px] text-slate-400">Tối đa 3 tệp • ảnh, PDF, Word, Excel, PowerPoint, txt, csv, py • mỗi tệp ≤ 4 MB</span>
+                <span class="text-[11px] text-slate-400">Tối đa 3 tệp • ảnh, PDF, Word, Excel, PowerPoint, txt, csv, py • mỗi tệp ≤ 2 MB</span>
               </div>
               <input type="file" id="attach-input" class="hidden" multiple
                 accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.py,.docx,.xlsx,.pptx"
@@ -1238,7 +1238,7 @@ const COLOR_KEYS = [
           });
           const text = await res.text();
           let data;
-          try { data = JSON.parse(text); } catch (e) { throw new Error("Máy chủ trả về dữ liệu không hợp lệ"); }
+          try { data = JSON.parse(text); } catch (e) { throw new Error("Máy chủ trả về dữ liệu không hợp lệ (nếu lỗi lặp lại: giáo viên cần Triển khai phiên bản MỚI của Apps Script)"); }
           if (data && data.busy && attempt < maxTry) { await sleep(800 * attempt); continue; }
           return data;
         } catch (err) {
@@ -2576,7 +2576,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
     // TỆP ĐÍNH KÈM
     // =========================================================================
     const MAX_FILES_PER_POST = 3;
-    const MAX_FILE_BYTES = 4 * 1024 * 1024;
+    const MAX_FILE_BYTES = 2 * 1024 * 1024;
     const FILE_EXT_OK = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "csv", "py", "docx", "xlsx", "pptx"];
 
     function formatBytes(n) {
@@ -2613,22 +2613,26 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
 
     // Ảnh lớn (chụp bằng điện thoại...) được thu nhỏ trước khi gửi để tải lên nhanh
     async function maybeCompressImage(file) {
-      if (!/^image\/(png|jpe?g|webp)$/.test(file.type) || file.size < 600 * 1024) return file;
+      if (!/^image\/(png|jpe?g|webp)$/.test(file.type) || file.size < 300 * 1024) return file;
       try {
         const bmp = await createImageBitmap(file);
-        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-        const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-        const canvas = document.createElement("canvas");
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(bmp, 0, 0, w, h);
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-        if (blob && blob.size < file.size) {
-          return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+        const base = file.name.replace(/\.[^.]+$/, "");
+        let best = file;
+        // Thử lần lượt: 1400px/chất lượng 0.78, rồi 1000px/0.6 cho tới khi đủ nhỏ (<= 800 KB)
+        for (const [maxDim, quality] of [[1400, 0.78], [1000, 0.6]]) {
+          const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+          const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(bmp, 0, 0, w, h);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+          if (blob && blob.size < best.size) best = new File([blob], base + ".jpg", { type: "image/jpeg" });
+          if (best.size <= 800 * 1024) break;
         }
-      } catch (e) { /* dùng tệp gốc */ }
-      return file;
+        return best;
+      } catch (e) { return file; }
     }
 
     window.pickAttachment = () => {
@@ -2670,7 +2674,7 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
       renderAttachList();
       try {
         const file = await maybeCompressImage(file0);
-        if (file.size > MAX_FILE_BYTES) throw new Error("Tệp lớn hơn 4 MB");
+        if (file.size > MAX_FILE_BYTES) throw new Error("Tệp lớn hơn 2 MB (hãy nén nhỏ lại hoặc chụp ảnh thay vì gửi tệp gốc)");
         entry.name = file.name; entry.size = file.size;
         renderAttachList();
         const data = await fileToBase64(file);
