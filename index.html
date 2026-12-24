@@ -802,29 +802,59 @@ const COLOR_KEYS = [
       runSkulpt(codeText, onAppendOutput, onComplete);
     }
 
-    // Giữ nguyên thông báo gốc của Python, thêm dòng lỗi và gợi ý tiếng Việt
-    function explainPythonError(err) {
-      const raw = String(err);
-      const hints = {
-        SyntaxError: "Lỗi cú pháp: kiểm tra dấu ngoặc, dấu nháy, dấu hai chấm (:) và thụt lề.",
-        IndentationError: "Lỗi thụt lề: các lệnh cùng khối phải thẳng hàng.",
-        NameError: "Tên chưa được khai báo: kiểm tra chính tả và chữ HOA/thường (print, không phải Print).",
-        TypeError: "Sai kiểu dữ liệu, ví dụ cộng chuỗi với số. input() trả về chuỗi, cần int() hoặc float().",
-        ValueError: "Giá trị không hợp lệ, ví dụ int() nhận chữ thay vì số.",
-        ZeroDivisionError: "Không thể chia cho 0.",
-        IndexError: "Chỉ số vượt ngoài phạm vi danh sách hoặc chuỗi.",
-        KeyError: "Khóa không có trong từ điển.",
-        AttributeError: "Đối tượng không có thuộc tính hoặc phương thức này, kiểm tra chính tả.",
-        ImportError: "Thư viện này không được hỗ trợ trên app.",
-        TimeLimitError: "Chương trình chạy quá 5 giây, kiểm tra lại vòng lặp (có thể lặp vô hạn)."
-      };
-      const name = err && err.tp$name;
-      if (!hints[name]) return raw;
+    // Hiển thị lỗi giống Python thông thường
+    function formatPythonError(err, codeText) {
+      if (!err || !err.tp$name) return String(err);
+      const name = err.tp$name;
+      if (name === "TimeLimitError") return "TimeLimitError: chương trình chạy quá 5 giây";
       const line = err.traceback && err.traceback[0] && err.traceback[0].lineno;
-      return "❌ " + name + (line ? " ở dòng " + line : "") + "\n👉 " + hints[name] + "\n\nChi tiết: " + raw;
+      const isSyntax = /^(SyntaxError|IndentationError|TabError|TokenError)$/.test(name);
+      let msg = String(err).replace(/ on line \d+$/, "").replace(/^SyntaxError: bad input$/, "SyntaxError: invalid syntax");
+      if (!line) return msg;
+      let out = isSyntax ? "" : "Traceback (most recent call last):\n";
+      out += '  File "main.py", line ' + line + (isSyntax ? "" : ", in <module>") + "\n";
+      const src = (codeText.split(/\r?\n/)[line - 1] || "").trim();
+      if (src) out += "    " + src + "\n";
+      return out + msg;
+    }
+
+    // Khung nhập dữ liệu cho input(): mỗi lần một giá trị, đặt ở phía trên để bàn phím điện thoại không che
+    function askPythonInput(promptText, index, history) {
+      return new Promise(function (resolve) {
+        document.getElementById("py-input-overlay")?.remove();
+        const wrap = document.createElement("div");
+        wrap.id = "py-input-overlay";
+        wrap.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;justify-content:center;align-items:flex-start;padding:48px 16px";
+        wrap.innerHTML = `
+          <div style="background:#fff;color:#0f172a;border-radius:16px;padding:16px;width:100%;max-width:420px">
+            <div data-title style="font-weight:700"></div>
+            <div data-prompt style="margin-top:4px;white-space:pre-wrap"></div>
+            <div style="font-size:13px;color:#b45309;margin-top:4px">Mỗi lần chỉ nhập 1 giá trị theo đúng yêu cầu của lệnh input(), rồi bấm Gửi.</div>
+            <div data-history style="font-size:13px;color:#64748b;margin-top:4px"></div>
+            <input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"
+              style="width:100%;box-sizing:border-box;margin-top:10px;padding:12px;font-size:18px;font-family:monospace;border:2px solid #4f46e5;border-radius:10px">
+            <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+              <button type="button" data-cancel style="padding:10px 18px;border-radius:10px;border:1px solid #cbd5e1">Hủy</button>
+              <button type="button" data-ok style="padding:10px 24px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:700">Gửi ↵</button>
+            </div>
+          </div>`;
+        const q = (sel) => wrap.querySelector(sel);
+        q("[data-title]").textContent = "Nhập dữ liệu lần " + index;
+        q("[data-prompt]").textContent = promptText || "";
+        q("[data-history]").textContent = history.length ? "Đã nhập: " + history.join(" | ") : "";
+        const box = q("input");
+        const done = (val) => { wrap.remove(); resolve(val); };
+        q("[data-ok]").onclick = () => done(box.value);
+        q("[data-cancel]").onclick = () => done(null);
+        box.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); done(box.value); } };
+        document.body.appendChild(wrap);
+        box.focus();
+      });
     }
 
     function runSkulpt(codeText, onAppendOutput, onComplete) {
+      let inputCount = 0;
+      const history = [];
       Sk.configure({
         output: function (text) {
           onAppendOutput(text, false);
@@ -836,22 +866,17 @@ const COLOR_KEYS = [
           return Sk.builtinFiles["files"][filename];
         },
         inputfun: function (promptText) {
-          return new Promise(function (resolve, reject) {
-            state.isRunningPythonPrompt = true;
-            setTimeout(function () {
-              const userVal = window.prompt(promptText || "Nhập giá trị đầu vào (input):");
-              setTimeout(function () {
-                state.isRunningPythonPrompt = false;
-              }, 200);
-
-              if (userVal === null) {
-                reject("Đã hủy nhập dữ liệu (input).");
-              } else {
-                // Không tính thời gian HS ngồi gõ input() vào giới hạn 5 giây
-                Sk.execStart = Sk.lastYield = new Date();
-                resolve(userVal);
-              }
-            }, 30);
+          state.isRunningPythonPrompt = true;
+          inputCount += 1;
+          return askPythonInput(promptText, inputCount, history).then(function (userVal) {
+            setTimeout(function () { state.isRunningPythonPrompt = false; }, 200);
+            if (userVal === null) return Promise.reject("Đã hủy nhập dữ liệu (input).");
+            // Không tính thời gian HS ngồi gõ input() vào giới hạn 5 giây
+            Sk.execStart = Sk.lastYield = new Date();
+            history.push(userVal);
+            // In lại giá trị vừa nhập để HS đối chiếu, giống cửa sổ Python thật
+            onAppendOutput((promptText || "⌨ ") + userVal + "\n", false);
+            return userVal;
           });
         },
         inputfunTakesPrompt: true,
@@ -867,7 +892,7 @@ const COLOR_KEYS = [
           onComplete(false);
         },
         function (err) {
-          const errMsg = explainPythonError(err);
+          const errMsg = formatPythonError(err, codeText);
           onAppendOutput("\n" + errMsg, true);
           onComplete(true);
         }
