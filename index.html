@@ -233,6 +233,28 @@
 
     <div class="max-w-7xl w-full mx-auto px-4 py-3 flex-1">
 
+      <!-- NỘI DUNG & CÂU HỎI THẢO LUẬN DO GIÁO VIÊN ĐĂNG -->
+      <section id="topic-panel" class="hidden mb-3 bg-white rounded-2xl border-2 border-indigo-200 shadow-sm p-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-indigo-900 text-base">📌 Nội dung thảo luận</h3>
+          <div class="flex gap-2">
+            <button id="btn-topic-edit" type="button" onclick="openTopicEditor()" class="hidden px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Soạn nội dung</button>
+            <button id="btn-topic-collapse" type="button" onclick="toggleTopicView()" class="hidden px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold">Thu gọn</button>
+          </div>
+        </div>
+        <div id="topic-view" class="mt-2 space-y-3 text-sm text-slate-800 max-h-[45vh] overflow-y-auto break-words"></div>
+        <div id="topic-editor" class="hidden mt-3 space-y-2">
+          <label for="topic-content" class="block text-xs font-semibold text-slate-600">Nội dung thảo luận</label>
+          <textarea id="topic-content" rows="4" maxlength="10000" class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Chủ đề, tình huống, yêu cầu, link tài liệu..."></textarea>
+          <label for="topic-questions" class="block text-xs font-semibold text-slate-600">Câu hỏi thảo luận (mỗi câu một dòng)</label>
+          <textarea id="topic-questions" rows="4" maxlength="10000" class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Câu 1: ...&#10;Câu 2: ..."></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeTopicEditor()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold">Hủy</button>
+            <button id="btn-topic-save" type="button" onclick="saveTopic()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Đăng cho cả lớp</button>
+          </div>
+        </div>
+      </section>
+
       <!-- =========================================================
            THANH CHUYỂN ĐỔI 2 THẺ CHÍNH: THẢO LUẬN & THEO DÕI TIẾN ĐỘ
       ========================================================== -->
@@ -1220,7 +1242,7 @@ const COLOR_KEYS = [
     const POLL_MS = 15000;         // tự làm mới mỗi 15 giây, học sinh không cần bấm gì
     const POLL_JITTER_MS = 2000;   // lệch ngẫu nhiên ±2 giây để cả lớp không gọi máy chủ cùng một lúc
     // Chỉ thử lại tự động với thao tác mà gửi 2 lần vẫn cho cùng kết quả (createPost/addContribution đã có id chống trùng)
-    const RETRY_SAFE_ACTIONS = new Set([
+    const RETRY_SAFE_ACTIONS = new Set(["setDiscussion", 
       "studentJoin", "teacherJoin", "reportActivity", "createPost", "updatePost", "addContribution",
       "updateTotalGroups", "togglePublic", "toggleStrictMode", "toggleHighlight"
     ]);
@@ -1868,8 +1890,72 @@ const COLOR_KEYS = [
       refreshIcons();
     }
 
+    // ===== NỘI DUNG THẢO LUẬN CỦA GIÁO VIÊN =====
+    let topicCollapsed = false;
+
+    function renderTopic() {
+      const t = state.roomData?.discussion || {};
+      const has = Boolean(t.content || t.questions);
+      const isTeacher = state.role === "teacher";
+      const editing = !document.getElementById("topic-editor").classList.contains("hidden");
+      document.getElementById("topic-panel").classList.toggle("hidden", !state.roomData || (!has && !isTeacher));
+      const editBtn = document.getElementById("btn-topic-edit");
+      editBtn.classList.toggle("hidden", !isTeacher || editing);
+      editBtn.textContent = has ? "Sửa nội dung" : "Soạn nội dung";
+      const foldBtn = document.getElementById("btn-topic-collapse");
+      foldBtn.classList.toggle("hidden", !has || editing);
+      foldBtn.textContent = topicCollapsed ? "Mở rộng" : "Thu gọn";
+      const view = document.getElementById("topic-view");
+      view.classList.toggle("hidden", topicCollapsed || editing);
+      let html = "";
+      if (t.content) html += `<div class="whitespace-pre-wrap leading-relaxed">${formatDiscussionText(t.content)}</div>`;
+      if (t.questions) html += `<div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><p class="font-bold text-amber-900 mb-1">❓ Câu hỏi thảo luận</p><div class="whitespace-pre-wrap leading-relaxed">${formatDiscussionText(t.questions)}</div></div>`;
+      if (!has) html = `<p class="text-slate-500">Chưa có nội dung. Bấm "Soạn nội dung" để đăng cho cả lớp.</p>`;
+      if (view.innerHTML !== html) view.innerHTML = html;   // tránh nhảy vị trí cuộn khi tự làm mới
+    }
+
+    window.toggleTopicView = () => { topicCollapsed = !topicCollapsed; renderTopic(); };
+
+    window.openTopicEditor = () => {
+      const t = state.roomData?.discussion || {};
+      document.getElementById("topic-content").value = t.content || "";
+      document.getElementById("topic-questions").value = t.questions || "";
+      document.getElementById("topic-editor").classList.remove("hidden");
+      renderTopic();
+    };
+
+    window.closeTopicEditor = () => {
+      document.getElementById("topic-editor").classList.add("hidden");
+      renderTopic();
+    };
+
+    window.saveTopic = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const btn = document.getElementById("btn-topic-save");
+      btn.disabled = true;
+      try {
+        const res = await callSheetApi({
+          action: "setDiscussion",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          content: document.getElementById("topic-content").value,
+          questions: document.getElementById("topic-questions").value
+        });
+        if (!res.ok) throw new Error(res.error || "Lỗi lưu nội dung");
+        state.roomData.discussion = res.discussion;
+        topicCollapsed = false;
+        closeTopicEditor();
+        showToast(res.discussion ? "Đã đăng nội dung thảo luận cho cả lớp." : "Đã gỡ nội dung thảo luận.", "success");
+      } catch (err) {
+        showToast(err.message || "Không lưu được nội dung!", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
     function updateVisibilityUI() {
       if (!state.roomData) return;
+      renderTopic();
       const isPublic = state.roomData.isPublic === true;
       const strictMode = state.roomData.strictMode !== false;
       const codeOn = state.roomData.codeEnabled === true;
@@ -3030,6 +3116,9 @@ updateStudentComposerVisibility();
       state.postOutputs = {};
       state.roomData = null;
       state.progressData = null;
+      topicCollapsed = false;
+      closeTopicEditor();
+      document.getElementById("topic-view").innerHTML = "";
       state.groupKey = "";
       state.teacherPin = "";
       state.selectedGroupFilter = "ALL";
