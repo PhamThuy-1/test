@@ -147,8 +147,8 @@
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã PIN quản trị phòng</label>
-            <input id="tch-pin" type="password" required placeholder="Nhập mã PIN (VD: 1234)"
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã mời giáo viên (rồi đăng nhập Google)</label>
+            <input id="tch-pin" type="password" required placeholder="Nhập mã mời"
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
           <button type="submit" id="btn-tch-join"
@@ -3281,7 +3281,6 @@ updateStudentComposerVisibility();
 const V="https://www.gstatic.com/firebasejs/12.16.0/";
 const {initializeApp}=await import(V+"firebase-app.js");
 const A=await import(V+"firebase-auth.js"), F=await import(V+"firebase-firestore.js");
-const TEACHER_EMAIL="thaian210915@gmail.com";   // <-- thay bằng email giáo viên
 const app=initializeApp({apiKey:"AIzaSyCZCbLqo5xkN2EAclAuzbXHCn54oWbThA0",authDomain:"notewall-4d827.firebaseapp.com",projectId:"notewall-4d827",appId:"1:165667653548:web:9d0329d5abb523355e9c09"});
 const auth=A.getAuth(app), db=F.getFirestore(app);
 await A.setPersistence(auth,A.browserSessionPersistence); await auth.authStateReady();
@@ -3291,10 +3290,18 @@ const fail=error=>({ok:false,error}), rid=p=>p+"_"+Date.now()+"_"+Math.floor(Mat
 const MON=["tabLeaves","awaySeconds","pasteCount","pastedChars"];
 let live=null, ver=0;
 
+const isGoogle=u=>u?.providerData.some(x=>x.providerId==="google.com");
 async function login(q){
-  const u=auth.currentUser;
-  if(q.role==="teacher"||q.action==="teacherJoin"){ if(u?.email!==TEACHER_EMAIL) await A.signInWithEmailAndPassword(auth,TEACHER_EMAIL,q.pin); }
-  else if(!u||u.email) await A.signInAnonymously(auth);
+  if(q.role==="teacher"||q.action==="teacherJoin"){
+    if(!isGoogle(auth.currentUser)) await A.signInWithPopup(auth,new A.GoogleAuthProvider());
+    if(q.action==="teacherJoin"){   // lần đầu: đăng ký bằng mã mời
+      const u=auth.currentUser, ref=F.doc(db,"teachers",u.uid);
+      if(!(await F.getDoc(ref)).exists()){
+        try{ await F.setDoc(ref,{code:q.pin,email:u.email,name:u.displayName||""}); }
+        catch(e){ throw {code:"invite"}; }
+      }
+    }
+  } else if(!auth.currentUser||isGoogle(auth.currentUser)) await A.signInAnonymously(auth);
 }
 function stop(){ live?.subs.forEach(f=>f()); live=null; }
 const changed=()=>{ ver++; window.fetchBoardData?.(); };
@@ -3302,7 +3309,7 @@ function listen(ref,apply){
   return new Promise((ok,no)=>{ live.subs.push(F.onSnapshot(ref,s=>{apply(s);ok();changed();},e=>{stop();no(e);})); });
 }
 async function watch(q){
-  const teacher=q.role==="teacher", key=[q.roomId,teacher,q.groupName].join("|");
+  const teacher=q.role==="teacher", key=[q.roomId,teacher,q.groupName,auth.currentUser.uid].join("|");
   if(live?.key===key) return live.ready;
   stop(); const L=live={key,subs:[],room:null,posts:[],members:[],off:null,pub:null};
   const posts=()=>{
@@ -3361,7 +3368,8 @@ const acts={
   getBoard:board,
   async teacherJoin(q){
     const s=await F.getDoc(R(q.roomId));
-    if(!s.exists()) await F.setDoc(R(q.roomId),{title:q.title||"Phòng thảo luận "+q.roomId,isPublic:false,totalGroups:4,strictMode:true,codeEnabled:false,groups:{},joined:{}});
+    if(s.exists()&&s.data().ownerUid!==auth.currentUser.uid) return fail("Mã phòng này đã có giáo viên khác dùng, hãy chọn mã khác!");
+    if(!s.exists()) await F.setDoc(R(q.roomId),{ownerUid:auth.currentUser.uid,title:q.title||"Phòng thảo luận "+q.roomId,isPublic:false,totalGroups:4,strictMode:true,codeEnabled:false,groups:{},joined:{}});
     else if(q.title) await F.updateDoc(s.ref,{title:q.title});
     return {ok:true,created:!s.exists()};
   },
@@ -3421,7 +3429,8 @@ window.fbSend=async q=>{
   try{ await login(q); return await acts[q.action](q); }
   catch(e){
     console.error(e);
-    if(/auth\/(invalid|wrong|missing)/.test(e.code)) return fail("Sai mật khẩu giáo viên!");
+    if(e.code==="invite") return fail("Sai mã mời giáo viên!");
+    if(/auth\/popup/.test(e.code)) return fail("Hãy cho phép cửa sổ đăng nhập Google rồi bấm lại (dùng Chrome hoặc Cốc Cốc, không mở trong Zalo).");
     return fail(e.code==="permission-denied"?"Không được phép (giáo viên đã mở công khai hoặc bài của nhóm khác).":"Lỗi máy chủ: "+(e.code||e.message));
   }
 };
