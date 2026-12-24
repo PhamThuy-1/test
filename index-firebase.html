@@ -1,0 +1,3430 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bảng Thảo Luận Lớp Học</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@1.91.0/dist/umd/lucide.min.js"></script>
+  
+  <!-- Highlight.js (Light Theme cho Code Python) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+
+  <!-- Skulpt (chạy Python) được tải NỀN sau khi vào phòng / khi bấm "Chạy thử" lần đầu,
+       không còn chặn trang đăng nhập (xem hàm loadSkulpt bên dưới) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 0.85px, transparent 0.85px);
+      background-size: 20px 20px;
+    }
+    code, pre, textarea.code-input {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .hljs {
+      background: rgba(241, 245, 249, 0.95) !important;
+      padding: 0.875rem !important;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+    @keyframes heartPop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.28); }
+      100% { transform: scale(1); }
+    }
+    .animate-heart {
+      animation: heartPop 0.28s ease-out;
+    }
+    /* Khung nội dung thẻ bài trên màn hình GV: cuộn dọc, thanh cuộn mảnh nhưng luôn nhìn thấy */
+    .card-scroll { scrollbar-width: thin; scrollbar-color: #94a3b8 rgba(148, 163, 184, 0.18); }
+    .card-scroll::-webkit-scrollbar { width: 7px; }
+    .card-scroll::-webkit-scrollbar-track { background: rgba(148, 163, 184, 0.18); border-radius: 9999px; }
+    .card-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 9999px; }
+    .card-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- TOAST THÔNG BÁO -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0 max-w-md">
+    <div id="toast-box" class="flex items-start gap-2.5 px-4 py-3 rounded-xl shadow-lg border bg-white text-sm font-medium">
+      <i id="toast-icon" data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+      <span id="toast-msg">Thông báo</span>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MÀN HÌNH 1: CỔNG VÀO (LOBBY)
+  ========================================================== -->
+  <main id="screen-lobby" class="flex-1 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/70 border border-slate-200 overflow-hidden">
+      <div class="bg-gradient-to-r from-indigo-600 to-blue-600 p-6 text-white text-center">
+        <div class="w-12 h-12 bg-white/15 backdrop-blur rounded-xl flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="layout-grid" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">Bảng Thảo Luận Lớp Học</h1>
+        <p class="text-blue-100 text-sm mt-1">Chia sẻ ý kiến thảo luận & chạy thử code Python trực tiếp</p>
+      </div>
+
+      <!-- Cảnh báo nếu chưa dán link Apps Script -->
+      <div id="config-warning" class="hidden bg-amber-50 border-b border-amber-200 px-5 py-3 text-xs text-amber-800 flex items-start gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <div>
+          <strong>Chưa dán link Google Sheets:</strong> Hãy mở tệp <code class="bg-amber-100 px-1 rounded">index.html</code> và điền link Web App vào biến <code class="bg-amber-100 px-1 rounded">SCRIPT_URL</code>.
+        </div>
+      </div>
+
+      <div class="p-6">
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl mb-6">
+          <button id="tab-student" type="button" onclick="switchRole('student')"
+            class="flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition">
+            <i data-lucide="users" class="w-4 h-4"></i> Học sinh
+          </button>
+          <button id="tab-teacher" type="button" onclick="switchRole('teacher')"
+            class="flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+            <i data-lucide="shield-check" class="w-4 h-4"></i> Giáo viên
+          </button>
+        </div>
+
+        <!-- Form Học sinh -->
+        <form id="form-student" onsubmit="handleStudentJoin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã phòng học</label>
+            <input id="stu-room-id" type="text" required placeholder="VD: TIN10-B16"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none uppercase font-semibold tracking-wide text-slate-800" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Tên nhóm</label>
+            <input id="stu-group-name" type="text" required placeholder="VD: Nhóm 1"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
+            <div class="flex flex-wrap items-center gap-1.5 mt-2">
+              <span class="text-[11px] text-slate-400">Chọn nhanh:</span>
+              <button type="button" onclick="pickGroupName('Nhóm 1')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 1</button>
+              <button type="button" onclick="pickGroupName('Nhóm 2')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 2</button>
+              <button type="button" onclick="pickGroupName('Nhóm 3')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 3</button>
+              <button type="button" onclick="pickGroupName('Nhóm 4')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 4</button>
+              <button type="button" onclick="pickGroupName('Nhóm 5')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 5</button>
+              <button type="button" onclick="pickGroupName('Nhóm 6')" class="px-2 py-0.5 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 font-medium transition">Nhóm 6</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Tên thành viên (Tùy chọn)</label>
+            <input id="stu-member-name" type="text" placeholder="VD: Nguyễn Minh Anh"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
+          </div>
+          <button type="submit" id="btn-stu-join"
+            class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2">
+            <span>Vào bảng thảo luận</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <!-- Form Giáo viên -->
+        <form id="form-teacher" onsubmit="handleTeacherJoin(event)" class="space-y-4 hidden">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã phòng (Tạo mới hoặc vào lại)</label>
+            <input id="tch-room-id" type="text" required placeholder="VD: TIN10-B16"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none uppercase font-semibold tracking-wide text-slate-800" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Tên chủ đề / Bài học (Nếu tạo phòng mới)</label>
+            <input id="tch-room-title" type="text" placeholder="VD: Thảo luận Bài 16: Cấu trúc rẽ nhánh"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã PIN quản trị phòng</label>
+            <input id="tch-pin" type="password" required placeholder="Nhập mã PIN (VD: 1234)"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
+          </div>
+          <button type="submit" id="btn-tch-join"
+            class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span>Mở bảng điều khiển Giáo viên</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       MÀN HÌNH 2 & 3: KHÔNG GIAN PHÒNG HỌC
+  ========================================================== -->
+  <div id="screen-board" class="hidden flex-1 flex flex-col">
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-3">
+          <div class="px-3 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-lg font-bold text-sm tracking-wide" id="board-room-badge">
+            TIN10
+          </div>
+          <div>
+            <h2 id="board-room-title" class="font-bold text-slate-900 text-base leading-tight">Tên chủ đề thảo luận</h2>
+            <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5 flex-wrap">
+              <span id="board-role-label" class="font-medium text-indigo-600">Vai trò</span>
+              <span>•</span>
+              <span id="board-post-count">0 thẻ bài</span>
+              <span>•</span>
+              <span id="sync-indicator" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="Bảng tự cập nhật, không cần bấm nút"><span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span><span id="sync-text">Đang kết nối...</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div id="teacher-controls" class="hidden flex items-center gap-2 flex-wrap">
+            <!-- Công tắc Ẩn / Hiện bài cả lớp -->
+            <button id="btn-toggle-public" type="button" onclick="toggleRoomPublic()"
+              class="flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-semibold text-sm border-2 transition-all shadow-sm">
+              <span id="toggle-status-icon">🔒</span>
+              <span id="toggle-status-text">Đang ẩn bài các nhóm</span>
+            </button>
+
+            <!-- Công tắc Chế độ Giám sát chuyển tab / dán bài -->
+            <button id="btn-toggle-strict" type="button" onclick="toggleStrictMode()"
+              title="Bật để cảnh báo học sinh khi rời tab hoặc dán nội dung từ bên ngoài"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100">
+              <i data-lucide="shield-alert" class="w-4 h-4"></i>
+              <span id="strict-status-text">Giám sát: Bật</span>
+            </button>
+
+            <!-- Công tắc Hiện / Ẩn khung nhập code Python (mặc định: ẩn) -->
+            <button id="btn-toggle-code-mode" type="button" onclick="toggleCodeMode()"
+              title="Bật khi học môn lập trình; tắt (ẩn hẳn khung Python) khi dùng cho các môn khác"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200">
+              <i data-lucide="terminal" class="w-4 h-4"></i>
+              <span id="code-mode-text">Python: Ẩn</span>
+            </button>
+
+            <button type="button" onclick="copyInviteLink()" title="Sao chép link gửi cho học sinh"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition">
+              <i data-lucide="link" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">Copy Link HS</span>
+            </button>
+          </div>
+
+          <div id="student-status-pill" class="hidden px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5">
+          </div>
+
+          <button type="button" onclick="leaveRoom()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-600 text-sm font-medium transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span>Thoát</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="student-banner" class="hidden border-b px-4 py-2 text-sm">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2" id="student-banner-content"></div>
+    </div>
+
+    <div class="max-w-7xl w-full mx-auto px-4 py-3 flex-1">
+
+      <!-- NỘI DUNG & CÂU HỎI THẢO LUẬN DO GIÁO VIÊN ĐĂNG -->
+      <section id="topic-panel" class="hidden mb-3 bg-white rounded-2xl border-2 border-indigo-200 shadow-sm p-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-indigo-900 text-base">📌 Nội dung thảo luận</h3>
+          <div class="flex gap-2">
+            <button id="btn-topic-edit" type="button" onclick="openTopicEditor()" class="hidden px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Soạn nội dung</button>
+            <button id="btn-topic-collapse" type="button" onclick="toggleTopicView()" class="hidden px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold">Thu gọn</button>
+          </div>
+        </div>
+        <div id="topic-view" class="mt-2 space-y-3 text-sm text-slate-800 max-h-[45vh] overflow-y-auto break-words"></div>
+        <div id="topic-editor" class="hidden mt-3 space-y-2">
+          <label for="topic-content" class="block text-xs font-semibold text-slate-600">Nội dung thảo luận</label>
+          <textarea id="topic-content" rows="4" maxlength="10000" class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Chủ đề, tình huống, yêu cầu, link tài liệu..."></textarea>
+          <label for="topic-questions" class="block text-xs font-semibold text-slate-600">Câu hỏi thảo luận (mỗi câu một dòng)</label>
+          <textarea id="topic-questions" rows="4" maxlength="10000" class="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Câu 1: ...&#10;Câu 2: ..."></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeTopicEditor()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold">Hủy</button>
+            <button id="btn-topic-save" type="button" onclick="saveTopic()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Đăng cho cả lớp</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           THANH CHUYỂN ĐỔI 2 THẺ CHÍNH: THẢO LUẬN & THEO DÕI TIẾN ĐỘ
+      ========================================================== -->
+      <nav aria-label="Chuyển đổi không gian làm việc"
+        class="mb-3 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-1.5">
+        <button id="main-tab-discussion" type="button" onclick="switchMainTab('discussion')"
+          class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all bg-indigo-600 text-white shadow-sm">
+          <i data-lucide="messages-square" class="w-4 h-4"></i>
+          <span>Thảo luận</span>
+          <span id="badge-tab-discussion"
+            class="px-2 py-0.5 text-xs rounded-full bg-white/20 text-white font-semibold">0</span>
+        </button>
+
+        <button id="main-tab-progress" type="button" onclick="switchMainTab('progress')"
+          class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Theo dõi tiến độ</span>
+          <span id="badge-tab-progress"
+            class="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-600 font-semibold">0/4 nhóm</span>
+        </button>
+      </nav>
+
+      <!-- =========================================================
+           THẺ 1: KHÔNG GIAN THẢO LUẬN (SOẠN THẢO + LƯỚI THẺ BÀI)
+      ========================================================== -->
+      <div id="panel-discussion" class="space-y-4">
+       <!-- THANH THU GỌN KHI NHÓM ĐÃ CÓ THẺ -->
+        <div id="composer-collapsed-bar" class="hidden bg-white rounded-2xl border border-indigo-200/80 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs sm:text-sm text-slate-600 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+            <span>Nhóm bạn đã có thẻ bên dưới. Bấm <strong>+ Góp ý thành viên</strong> trên thẻ để thảo luận chung, hoặc tạo thêm thẻ khác nếu cần.</span>
+          </div>
+          <button type="button" onclick="openNewComposer()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Tạo thêm thẻ mới</span>
+          </button>
+        </div>
+
+        <!-- KHUNG SOẠN THẢO THẺ BÀI KIỂU PADLET -->
+        <section id="student-composer" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 transition-all">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 class="font-bold text-slate-800 flex items-center gap-2 text-base">
+              <i data-lucide="message-square-plus" class="w-5 h-5 text-indigo-600"></i>
+              <span id="composer-heading">Tạo thẻ thảo luận mới</span>
+            </h3>
+            <button type="button" id="btn-close-composer" onclick="closeNewComposer()"
+              class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Thu gọn</span>
+            </button>
+          </div>
+          <form onsubmit="handlePostSubmit(event)" class="space-y-3">
+            <input type="hidden" id="edit-post-id" value="" />
+            <div>
+              <textarea id="post-content" rows="3"
+                onfocus="handleComposerFocus()" onblur="handleComposerBlur()"
+                oninput="handleLiveTyping()" onpaste="handleComposerPaste(event)"
+                placeholder="Viết sản phẩm thảo luận của nhóm tại đây..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm text-slate-800 leading-relaxed"></textarea>
+            </div>
+
+            <!-- KHUNG CODE PYTHON HIỂN THỊ SẴN + NÚT CHẠY THỬ TRỰC TIẾP -->
+            <div id="code-drawer" class="pt-1 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-xs font-semibold text-indigo-700 flex items-center gap-1.5">
+                  <i data-lucide="terminal" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  <span>Nhập mã Python</span>
+                </label>
+                <div class="flex items-center gap-1.5">
+                 <button type="button" onclick="runComposerPython()"
+                    class="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                    <i data-lucide="play" class="w-3.5 h-3.5 fill-white"></i>
+                    <span>Chạy thử code</span>
+                  </button>
+                </div>
+              </div>
+
+              <textarea id="post-code" rows="4"
+                onfocus="handleComposerFocus()" onblur="handleComposerBlur()"
+                oninput="handleLiveTyping()" onpaste="handleComposerPaste(event)"
+                placeholder="# Nhập code Python tại đây..."
+                class="code-input w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-slate-50/90 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-xs sm:text-sm text-slate-800"></textarea>
+
+              <!-- Khu vực hiển thị kết quả chạy thử Python trong khung soạn thảo -->
+              <div id="composer-python-output" class="hidden rounded-xl border border-slate-300 bg-slate-50 overflow-hidden">
+                <div class="flex items-center justify-between px-3 py-1.5 bg-slate-200/70 border-b border-slate-300/80 text-[11px] font-semibold text-slate-700">
+                  <span class="flex items-center gap-1.5">
+                    <i data-lucide="terminal-square" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    <span>Kết quả chạy thử Python</span>
+                  </span>
+                  <button type="button" onclick="clearComposerOutput()" class="text-slate-500 hover:text-rose-600 transition">Đóng</button>
+                </div>
+                <pre id="composer-python-stdout" class="p-3 text-xs font-mono whitespace-pre-wrap break-words leading-relaxed text-slate-800 max-h-48 overflow-y-auto"></pre>
+              </div>
+            </div>
+
+            <!-- TỆP ĐÍNH KÈM -->
+            <div id="attach-area" class="pt-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-attach" onclick="pickAttachment()"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed">
+                  <i data-lucide="paperclip" class="w-4 h-4 text-indigo-600"></i>
+                  <span>Đính kèm tệp</span>
+                </button>
+                <span class="text-[11px] text-slate-400">Tối đa 3 tệp • ảnh, PDF, Word, Excel, PowerPoint, txt, csv, py • mỗi tệp ≤ 2 MB</span>
+              </div>
+              <input type="file" id="attach-input" class="hidden" multiple
+                accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.py,.docx,.xlsx,.pptx"
+                onchange="handleAttachInput(this)" />
+              <ul id="attach-list" class="space-y-1"></ul>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" id="btn-toggle-code" onclick="toggleCodeDrawer()"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
+                  <i data-lucide="code-2" class="w-4 h-4 text-indigo-600"></i>
+                  <span id="btn-toggle-code-text">Thu gọn khung Code</span>
+                </button>
+                <span id="composer-char-counter" class="text-xs text-slate-400 font-medium">0 ký tự</span>
+                <span id="student-self-monitor-badge" class="hidden text-xs font-medium px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800"></span>
+              </div>
+
+              <div class="flex items-center gap-2 ml-auto">
+                <button type="button" id="btn-cancel-edit" onclick="resetComposer()"
+                  class="hidden px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 text-sm font-medium transition">
+                  Hủy sửa
+                </button>
+                <button type="submit" id="btn-submit-post"
+                  class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                  <i data-lucide="send" class="w-4 h-4"></i>
+                  <span id="btn-submit-post-text">Đăng thẻ bài</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- THANH LỌC NHANH THEO NHÓM (Dành cho Giáo viên & Lớp khi xem bài) -->
+        <div id="group-filter-bar" class="hidden bg-white rounded-xl border border-slate-200 px-3.5 py-2 shadow-sm flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="font-semibold text-slate-500 mr-1 flex items-center gap-1">
+            <i data-lucide="filter" class="w-3.5 h-3.5"></i> Xem theo nhóm:
+          </span>
+          <div id="group-filter-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+
+        <!-- LƯỚI HIỂN THỊ CÁC THẺ BÀI -->
+        <div id="empty-state" class="hidden text-center py-16 bg-white/80 rounded-2xl border border-dashed border-slate-300">
+          <div class="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
+            <i data-lucide="inbox" class="w-6 h-6"></i>
+          </div>
+          <h4 class="font-semibold text-slate-700">Chưa có thẻ bài nào hiển thị</h4>
+          <p class="text-sm text-slate-500 mt-1" id="empty-state-sub">Các ý kiến thảo luận của nhóm sẽ xuất hiện ngay lập tức tại đây.</p>
+        </div>
+
+        <div id="posts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+        </div>
+      </div>
+
+      <!-- =========================================================
+           THẺ 2: THEO DÕI TIẾN ĐỘ (MỖI NHÓM 1 THANH CÙNG MÀU THẺ ĐÃ CHỌN)
+      ========================================================== -->
+      <div id="panel-progress" class="hidden">
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200/80">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-tight">Theo dõi tiến độ thực hiện của từng nhóm</h3>
+                <p class="text-xs text-slate-500" id="progress-subtitle">
+                  Màu sắc và độ dài mỗi thanh tương ứng với màu thẻ đã chọn và khối lượng văn bản nhóm đang thực hiện.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <div id="teacher-group-target" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-medium">
+                <span>Tổng số nhóm:</span>
+                <button type="button" onclick="changeTotalGroups(-1)" class="w-5 h-5 rounded bg-white hover:bg-slate-200 border border-slate-300 font-bold flex items-center justify-center">-</button>
+                <span id="target-groups-val" class="font-bold text-indigo-700 px-1">4</span>
+                <button type="button" onclick="changeTotalGroups(1)" class="w-5 h-5 rounded bg-white hover:bg-slate-200 border border-slate-300 font-bold flex items-center justify-center">+</button>
+              </div>
+
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                <span id="progress-groups-stat">0/4 nhóm đã nộp (0%)</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Danh sách thanh tiến độ của TỪNG NHÓM -->
+          <div id="per-group-progress-list" class="space-y-2">
+          </div>
+        </section>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- =========================================================
+       LOGIC KẾT NỐI GOOGLE SHEETS, CHẠY PYTHON & GIÁM SÁT HÀNH VI
+  ========================================================== -->
+  <script>
+    // =========================================================================
+    // LINK WEB APP CỦA GOOGLE APPS SCRIPT:
+    // =========================================================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyx5Idfq8cjqJ0l-1QIi0skW6E1Kcvi3CC5ZJLaIRc2cvnP8ROHLDHleTFoLTMFfpT_TQ/exec";
+    // =========================================================================
+
+    const isConfigured = SCRIPT_URL && SCRIPT_URL.startsWith("https://script.google.com/");
+    if (!isConfigured) {
+      document.getElementById("config-warning").classList.remove("hidden");
+    }
+
+    let myMemberId = sessionStorage.getItem("padlet_member_id");
+    if (!myMemberId) {
+      myMemberId = "mem_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now().toString(36);
+      sessionStorage.setItem("padlet_member_id", myMemberId);
+    }
+
+    function normalizeVi(str) {
+      return String(str || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[àáạảãâầấậẩẫăằắặẳẵ]/g, "a")
+        .replace(/[èéẹẻẽêềếệểễ]/g, "e")
+        .replace(/[ìíịỉĩ]/g, "i")
+        .replace(/[òóọỏõôồốộổỗơờớợởỡ]/g, "o")
+        .replace(/[ùúụủũưừứựửữ]/g, "u")
+        .replace(/[ỳýỵỷỹ]/g, "y")
+        .replace(/đ/g, "d")
+        .replace(/\s+/g, "_");
+    }
+
+    function getNormalizedGroupKey(roomId, groupName) {
+      return `grp_${roomId.trim().toUpperCase()}_${normalizeVi(groupName)}`;
+    }
+
+    function getSavedPostIds() {
+      try {
+        return JSON.parse(localStorage.getItem("padlet_my_post_ids") || "[]");
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function rememberPostId(postId) {
+      if (!postId) return;
+      const list = getSavedPostIds();
+      if (!list.includes(postId)) {
+        list.push(postId);
+        localStorage.setItem("padlet_my_post_ids", JSON.stringify(list));
+      }
+    }
+
+    function checkIsMine(post) {
+      if (state.role !== "student") return false;
+      if (state.groupKey && (post.authorId === state.groupKey || post.groupKey === state.groupKey)) return true;
+      if (state.groupName && post.groupName && normalizeVi(post.groupName) === normalizeVi(state.groupName)) return true;
+      return false;
+    }
+
+    // Tự động nhận diện code Python nếu học sinh lỡ dán code vào ô Nội dung thảo luận
+    function looksLikePythonCode(text) {
+      if (!text) return false;
+      const trimmed = text.trim();
+      const lines = trimmed.split("\n");
+      if (lines.length < 2) return false;
+      const pyPatterns = [
+        /^\s*(def|class|for|while|if|elif|else|import|from|try|except|return)\b.*[:(]?/m,
+        /\b(print|input|int|float|str|len|range|list|append)\s*\(/,
+        /^[a-zA-Z_]\w*\s*=\s*.+$/m
+      ];
+      let score = 0;
+      for (const re of pyPatterns) {
+        if (re.test(trimmed)) score++;
+      }
+      return score >= 2;
+    }
+
+    // Trích xuất đoạn code Python thực tế của thẻ (ưu tiên cột code, dự phòng nếu HS dán vào content)
+    function getEffectivePostData(post) {
+      const explicitCode = String(post.code || "").replace(/\s+$/, "");
+      const rawContent = String(post.content || "").trim();
+
+      // GV đã ẩn khung Python: coi toàn bộ là nội dung chữ, không hiện khối code / nút chạy thử
+      if (state.roomData && state.roomData.codeEnabled !== true) {
+        return { displayContent: rawContent, displayCode: "", autoDetected: false };
+      }
+
+      if (explicitCode) {
+        return {
+          displayContent: rawContent,
+          displayCode: explicitCode,
+          autoDetected: false
+        };
+      }
+
+      if (looksLikePythonCode(rawContent)) {
+        return {
+          displayContent: "",
+          displayCode: rawContent,
+          autoDetected: true
+        };
+      }
+
+      return {
+        displayContent: rawContent,
+        displayCode: "",
+        autoDetected: false
+      };
+    }
+
+    window.pickGroupName = (name) => {
+      document.getElementById("stu-group-name").value = name;
+    };
+const COLOR_KEYS = [
+      "sky", "emerald", "amber", "rose", "violet",
+      "cyan", "orange", "teal", "indigo", "fuchsia"
+    ];
+
+    const CARD_THEMES = {
+      sky: {
+        label: "Xanh dương",
+        card: "bg-sky-50/85 border-sky-200 hover:border-sky-300",
+        bar: "from-sky-500 to-blue-600",
+        badge: "bg-sky-50 text-sky-700 border-sky-200",
+        indicator: "bg-sky-500",
+        rowBg: "border-sky-200/90 bg-sky-50/35"
+      },
+      emerald: {
+        label: "Xanh ngọc",
+        card: "bg-emerald-50/85 border-emerald-200 hover:border-emerald-300",
+        bar: "from-emerald-500 to-teal-600",
+        badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        indicator: "bg-emerald-500",
+        rowBg: "border-emerald-200/90 bg-emerald-50/35"
+      },
+      amber: {
+        label: "Vàng cam",
+        card: "bg-amber-50/85 border-amber-200 hover:border-amber-300",
+        bar: "from-amber-400 to-orange-500",
+        badge: "bg-amber-50 text-amber-800 border-amber-200",
+        indicator: "bg-amber-500",
+        rowBg: "border-amber-200/90 bg-amber-50/35"
+      },
+      rose: {
+        label: "Hồng phấn",
+        card: "bg-rose-50/85 border-rose-200 hover:border-rose-300",
+        bar: "from-rose-500 to-pink-600",
+        badge: "bg-rose-50 text-rose-700 border-rose-200",
+        indicator: "bg-rose-500",
+        rowBg: "border-rose-200/90 bg-rose-50/35"
+      },
+      violet: {
+        label: "Tím nhạt",
+        card: "bg-violet-50/85 border-violet-200 hover:border-violet-300",
+        bar: "from-violet-500 to-purple-600",
+        badge: "bg-violet-50 text-violet-700 border-violet-200",
+        indicator: "bg-violet-500",
+        rowBg: "border-violet-200/90 bg-violet-50/35"
+      },
+      cyan: {
+        label: "Xanh lơ",
+        card: "bg-cyan-50/85 border-cyan-200 hover:border-cyan-300",
+        bar: "from-cyan-500 to-sky-600",
+        badge: "bg-cyan-50 text-cyan-700 border-cyan-200",
+        indicator: "bg-cyan-500",
+        rowBg: "border-cyan-200/90 bg-cyan-50/35"
+      },
+      orange: {
+        label: "Cam đậm",
+        card: "bg-orange-50/85 border-orange-200 hover:border-orange-300",
+        bar: "from-orange-500 to-red-500",
+        badge: "bg-orange-50 text-orange-700 border-orange-200",
+        indicator: "bg-orange-500",
+        rowBg: "border-orange-200/90 bg-orange-50/35"
+      },
+      teal: {
+        label: "Xanh cổ vịt",
+        card: "bg-teal-50/85 border-teal-200 hover:border-teal-300",
+        bar: "from-teal-500 to-emerald-600",
+        badge: "bg-teal-50 text-teal-700 border-teal-200",
+        indicator: "bg-teal-500",
+        rowBg: "border-teal-200/90 bg-teal-50/35"
+      },
+      indigo: {
+        label: "Xanh chàm",
+        card: "bg-indigo-50/85 border-indigo-200 hover:border-indigo-300",
+        bar: "from-indigo-500 to-blue-700",
+        badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
+        indicator: "bg-indigo-500",
+        rowBg: "border-indigo-200/90 bg-indigo-50/35"
+      },
+      fuchsia: {
+        label: "Hồng tím",
+        card: "bg-fuchsia-50/85 border-fuchsia-200 hover:border-fuchsia-300",
+        bar: "from-fuchsia-500 to-pink-600",
+        badge: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200",
+        indicator: "bg-fuchsia-500",
+        rowBg: "border-fuchsia-200/90 bg-fuchsia-50/35"
+      }
+    };
+
+    function resolveTheme(colorKey) {
+      if (colorKey && CARD_THEMES[colorKey]) {
+        return CARD_THEMES[colorKey];
+      }
+      return CARD_THEMES.sky;
+    }
+
+    function getDefaultColorForGroup(groupName) {
+      const str = String(groupName || "").trim();
+      // 1. Nếu tên nhóm có số (VD: Nhóm 1, nhóm 2... Nhóm 10) -> chia tuần tự không trùng
+      const match = str.match(/(\d+)/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > 0) {
+          return COLOR_KEYS[(num - 1) % COLOR_KEYS.length];
+        }
+      }
+      // 2. Nếu nhóm đặt tên chữ tự do (VD: Nhóm Sao Mai) -> băm tên để tự cấp màu cố định
+      const norm = normalizeVi(str);
+      if (!norm) return COLOR_KEYS[0];
+      let hash = 0;
+      for (let i = 0; i < norm.length; i++) {
+        hash = (hash * 31 + norm.charCodeAt(i)) >>> 0;
+      }
+      return COLOR_KEYS[hash % COLOR_KEYS.length];
+    }
+
+    const state = {
+      role: "student",
+      activeMainTab: "discussion",
+      selectedGroupFilter: "ALL",
+      roomId: "",
+      roomData: null,
+      progressData: null,
+      groupName: "",
+      memberName: "",
+      groupKey: "",
+      teacherPin: "",
+      posts: [],
+      postOutputs: {},
+      openCommentBoxes: {},
+      commentDrafts: {},
+      codeDrawerOpen: true, // Mở sẵn khung code Python để HS nhập code không bị sót
+     forceOpenComposer: false,
+      pollTimer: null,
+      fetchPromise: null,
+      fetchAgain: false,
+      lastVersion: "",
+      lastFetchAt: 0,
+      failCount: 0,
+      monitorSyncTimer: null,
+      lastMonitorSent: "",
+      lastErrorToast: "",
+      composerFiles: [],
+      composerFocused: false,
+      lastTypingAt: 0,
+      prevLiveLen: 0,
+      lastPasteEventMs: 0,
+      isRunningPythonPrompt: false,
+      monitor: {
+        tabLeaves: 0,
+        awaySeconds: 0,
+        pasteCount: 0,
+        pastedChars: 0,
+        suspiciousPaste: false
+      },
+      isAway: false,
+      awayStartMs: 0,
+      lastReturnFromAwayMs: 0,
+      lastMonitorSyncMs: 0
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomParam = urlParams.get("room");
+    if (roomParam) {
+      document.getElementById("stu-room-id").value = roomParam.toUpperCase();
+      document.getElementById("tch-room-id").value = roomParam.toUpperCase();
+    }
+
+    document.getElementById("post-code").addEventListener("keydown", function (e) {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = this.selectionStart;
+        const end = this.selectionEnd;
+        this.value = this.value.substring(0, start) + "    " + this.value.substring(end);
+        this.selectionStart = this.selectionEnd = start + 4;
+      }
+    });
+
+    // =========================================================================
+    // TRÌNH BIÊN DỊCH & CHẠY THỬ CODE PYTHON TRỰC TIẾP (SKULPT)
+    // =========================================================================
+    const SKULPT_FILES = [
+      "https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js",
+      "https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"
+    ];
+    let skulptPromise = null;
+
+    function isSkulptReady() {
+      return typeof Sk !== "undefined" && Sk.builtinFiles !== undefined;
+    }
+
+    // Tải 2 tệp song song nhưng thực thi đúng thứ tự (async = false)
+    function loadSkulpt() {
+      if (isSkulptReady()) return Promise.resolve();
+      if (!skulptPromise) {
+        skulptPromise = Promise.all(SKULPT_FILES.map((src) => new Promise((resolve, reject) => {
+          const el = document.createElement("script");
+          el.src = src;
+          el.async = false;
+          el.onload = resolve;
+          el.onerror = () => reject(new Error("Không tải được " + src));
+          document.head.appendChild(el);
+        }))).catch((err) => { skulptPromise = null; throw err; });
+      }
+      return skulptPromise;
+    }
+
+    function executeSkulptPython(codeText, onAppendOutput, onComplete, onLoading) {
+      if (!codeText || !codeText.trim()) {
+        onAppendOutput("Chưa có đoạn mã Python nào để chạy.", true);
+        onComplete(true);
+        return;
+      }
+
+      if (!isSkulptReady()) {
+        if (onLoading) onLoading(true);
+        loadSkulpt().then(() => {
+          if (onLoading) onLoading(false);
+          runSkulpt(codeText, onAppendOutput, onComplete);
+        }).catch(() => {
+          if (onLoading) onLoading(false);
+          onAppendOutput("Lỗi: Không tải được thư viện chạy Python. Hãy kiểm tra mạng rồi bấm Chạy thử lại.", true);
+          onComplete(true);
+        });
+        return;
+      }
+      runSkulpt(codeText, onAppendOutput, onComplete);
+    }
+
+    // Hiển thị lỗi giống Python thông thường
+    function formatPythonError(err, codeText) {
+      if (!err || !err.tp$name) return String(err);
+      const name = err.tp$name;
+      if (name === "TimeLimitError") return "TimeLimitError: chương trình chạy quá 5 giây";
+      const line = err.traceback && err.traceback[0] && err.traceback[0].lineno;
+      const isSyntax = /^(SyntaxError|IndentationError|TabError|TokenError)$/.test(name);
+      let msg = String(err).replace(/ on line \d+$/, "").replace(/^SyntaxError: bad input$/, "SyntaxError: invalid syntax");
+      if (!line) return msg;
+      let out = isSyntax ? "" : "Traceback (most recent call last):\n";
+      out += '  File "main.py", line ' + line + (isSyntax ? "" : ", in <module>") + "\n";
+      const src = (codeText.split(/\r?\n/)[line - 1] || "").trim();
+      if (src) out += "    " + src + "\n";
+      return out + msg;
+    }
+
+    // Khung nhập dữ liệu cho input(): mỗi lần một giá trị, đặt ở phía trên để bàn phím điện thoại không che
+    function askPythonInput(promptText, index, history) {
+      return new Promise(function (resolve) {
+        document.getElementById("py-input-overlay")?.remove();
+        const wrap = document.createElement("div");
+        wrap.id = "py-input-overlay";
+        wrap.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;justify-content:center;align-items:flex-start;padding:48px 16px";
+        wrap.innerHTML = `
+          <div style="background:#fff;color:#0f172a;border-radius:16px;padding:16px;width:100%;max-width:420px">
+            <div data-title style="font-weight:700"></div>
+            <div data-prompt style="margin-top:4px;white-space:pre-wrap"></div>
+            <div style="font-size:13px;color:#b45309;margin-top:4px">Mỗi lần chỉ nhập 1 giá trị theo đúng yêu cầu của lệnh input(), rồi bấm Gửi.</div>
+            <div data-history style="font-size:13px;color:#64748b;margin-top:4px"></div>
+            <input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"
+              style="width:100%;box-sizing:border-box;margin-top:10px;padding:12px;font-size:18px;font-family:monospace;border:2px solid #4f46e5;border-radius:10px">
+            <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+              <button type="button" data-cancel style="padding:10px 18px;border-radius:10px;border:1px solid #cbd5e1">Hủy</button>
+              <button type="button" data-ok style="padding:10px 24px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:700">Gửi ↵</button>
+            </div>
+          </div>`;
+        const q = (sel) => wrap.querySelector(sel);
+        q("[data-title]").textContent = "Nhập dữ liệu lần " + index;
+        q("[data-prompt]").textContent = promptText || "";
+        q("[data-history]").textContent = history.length ? "Đã nhập: " + history.join(" | ") : "";
+        const box = q("input");
+        const done = (val) => { wrap.remove(); resolve(val); };
+        q("[data-ok]").onclick = () => done(box.value);
+        q("[data-cancel]").onclick = () => done(null);
+        box.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); done(box.value); } };
+        document.body.appendChild(wrap);
+        box.focus();
+      });
+    }
+
+    function runSkulpt(codeText, onAppendOutput, onComplete) {
+      let inputCount = 0;
+      const history = [];
+      Sk.configure({
+        output: function (text) {
+          onAppendOutput(text, false);
+        },
+        read: function (filename) {
+          if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][filename] === undefined) {
+            throw "File not found: '" + filename + "'";
+          }
+          return Sk.builtinFiles["files"][filename];
+        },
+        inputfun: function (promptText) {
+          state.isRunningPythonPrompt = true;
+          inputCount += 1;
+          return askPythonInput(promptText, inputCount, history).then(function (userVal) {
+            setTimeout(function () { state.isRunningPythonPrompt = false; }, 200);
+            if (userVal === null) return Promise.reject("Đã hủy nhập dữ liệu (input).");
+            // Không tính thời gian HS ngồi gõ input() vào giới hạn 5 giây
+            Sk.execStart = Sk.lastYield = new Date();
+            history.push(userVal);
+            // In lại giá trị vừa nhập để HS đối chiếu, giống cửa sổ Python thật
+            onAppendOutput((promptText || "⌨ ") + userVal + "\n", false);
+            return userVal;
+          });
+        },
+        inputfunTakesPrompt: true,
+        execLimit: 5000
+      });
+
+      const promise = Sk.misceval.asyncToPromise(function () {
+        return Sk.importMainWithBody("<stdin>", false, codeText, true);
+      });
+
+      promise.then(
+        function () {
+          onComplete(false);
+        },
+        function (err) {
+          const errMsg = formatPythonError(err, codeText);
+          onAppendOutput("\n" + errMsg, true);
+          onComplete(true);
+        }
+      );
+    }
+
+    window.runComposerPython = () => {
+      const code = document.getElementById("post-code").value;
+      const box = document.getElementById("composer-python-output");
+      const stdoutEl = document.getElementById("composer-python-stdout");
+
+      box.classList.remove("hidden");
+      stdoutEl.className = "p-3 text-xs font-mono whitespace-pre-wrap break-words leading-relaxed text-slate-800 max-h-48 overflow-y-auto";
+      stdoutEl.textContent = "";
+
+      let hasOutput = false;
+      executeSkulptPython(
+        code,
+        (chunk, isErr) => {
+          hasOutput = true;
+          stdoutEl.textContent += chunk;
+          if (isErr) {
+            stdoutEl.classList.remove("text-slate-800");
+            stdoutEl.classList.add("text-rose-700");
+          }
+        },
+        (hasError) => {
+          if (!hasError && !hasOutput) {
+            stdoutEl.textContent = "(Chương trình chạy hoàn tất, không có dữ liệu in ra màn hình)";
+            stdoutEl.classList.add("text-slate-500");
+          }
+        },
+        (loading) => {
+          stdoutEl.textContent = loading ? "⏳ Đang tải trình chạy Python lần đầu, vui lòng đợi vài giây..." : "";
+        }
+      );
+    };
+
+    window.clearComposerOutput = () => {
+      document.getElementById("composer-python-output").classList.add("hidden");
+      document.getElementById("composer-python-stdout").textContent = "";
+    };
+
+    window.runPostPython = (postId) => {
+      const post = state.posts.find(p => p.id === postId);
+      if (!post) return;
+      const effective = getEffectivePostData(post);
+      if (!effective.displayCode) return;
+
+      state.postOutputs[postId] = {
+        text: "",
+        isError: false
+      };
+      renderPosts();
+
+      let hasOutput = false;
+      executeSkulptPython(
+        effective.displayCode,
+        (chunk, isErr) => {
+          hasOutput = true;
+          if (!state.postOutputs[postId]) {
+            state.postOutputs[postId] = { text: "", isError: false };
+          }
+          state.postOutputs[postId].text += chunk;
+          if (isErr) state.postOutputs[postId].isError = true;
+
+          const liveEl = document.getElementById(`post-stdout-${postId}`);
+          if (liveEl) {
+            liveEl.textContent = state.postOutputs[postId].text;
+            if (isErr) {
+              liveEl.classList.remove("text-slate-800", "text-slate-500");
+              liveEl.classList.add("text-rose-700");
+            }
+          }
+        },
+        (hasError) => {
+          if (!state.postOutputs[postId]) return;
+          if (!hasError && !hasOutput) {
+            state.postOutputs[postId].text = "(Chương trình chạy hoàn tất, không có dữ liệu in ra màn hình)";
+            state.postOutputs[postId].isEmptyHint = true;
+          }
+          renderPosts();
+        },
+        (loading) => {
+          if (!state.postOutputs[postId]) return;
+          state.postOutputs[postId].text = loading ? "⏳ Đang tải trình chạy Python lần đầu, vui lòng đợi vài giây..." : "";
+          const liveEl = document.getElementById(`post-stdout-${postId}`);
+          if (liveEl) liveEl.textContent = state.postOutputs[postId].text;
+        }
+      );
+    };
+
+    window.closePostOutput = (postId) => {
+      delete state.postOutputs[postId];
+      renderPosts();
+    };
+
+    // =========================================================================
+    // GIÁM SÁT CHUYỂN TAB / RỜI CỬA SỔ & GẮN CỜ DÁN VĂN BẢN
+    // =========================================================================
+    function getMonitorStorageKey() {
+      if (!state.roomId || !state.groupName) return "";
+      return `padlet_mon_${state.roomId}_${normalizeVi(state.groupName)}`;
+    }
+
+    function loadLocalMonitor() {
+      const key = getMonitorStorageKey();
+      if (!key) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        if (saved && typeof saved === "object") {
+          state.monitor.tabLeaves = Math.max(state.monitor.tabLeaves, Number(saved.tabLeaves) || 0);
+          state.monitor.awaySeconds = Math.max(state.monitor.awaySeconds, Number(saved.awaySeconds) || 0);
+          state.monitor.pasteCount = Math.max(state.monitor.pasteCount, Number(saved.pasteCount) || 0);
+          state.monitor.pastedChars = Math.max(state.monitor.pastedChars, Number(saved.pastedChars) || 0);
+          state.monitor.suspiciousPaste = Boolean(state.monitor.suspiciousPaste || saved.suspiciousPaste);
+        }
+      } catch (e) {}
+      updateStudentSelfMonitorUI();
+    }
+
+    function saveLocalMonitor() {
+      const key = getMonitorStorageKey();
+      if (!key) return;
+      try {
+        localStorage.setItem(key, JSON.stringify(state.monitor));
+      } catch (e) {}
+      updateStudentSelfMonitorUI();
+    }
+
+    function updateStudentSelfMonitorUI() {
+      const badge = document.getElementById("student-self-monitor-badge");
+      if (!badge || state.role !== "student") return;
+      const m = state.monitor;
+      if (m.tabLeaves === 0 && m.pasteCount === 0) {
+        badge.classList.add("hidden");
+        return;
+      }
+      const parts = [];
+      if (m.tabLeaves > 0) parts.push(`Rời màn hình: ${m.tabLeaves} lần (${m.awaySeconds}s)`);
+      if (m.pasteCount > 0) parts.push(`Dán văn bản: ${m.pasteCount} lần (${m.pastedChars} ký tự)`);
+      badge.textContent = "⚠️ " + parts.join(" • ");
+      badge.classList.remove("hidden");
+    }
+
+    function syncMonitorToServer(useBeacon = false) {
+      if (state.role !== "student" || !state.roomId || !isConfigured) return;
+      const now = Date.now();
+      if (!useBeacon) {
+        const wait = 2500 - (now - state.lastMonitorSyncMs);
+        if (wait > 0) {
+          // Hẹn gửi bù để KHÔNG mất lần thay đổi cuối cùng
+          if (!state.monitorSyncTimer) {
+            state.monitorSyncTimer = setTimeout(() => {
+              state.monitorSyncTimer = null;
+              syncMonitorToServer(false);
+            }, wait + 50);
+          }
+          return;
+        }
+        const snapshot = JSON.stringify(state.monitor);
+        if (snapshot === state.lastMonitorSent) return;   // không có gì mới
+      }
+      state.lastMonitorSyncMs = now;
+      state.lastMonitorSent = JSON.stringify(state.monitor);
+
+      const payload = JSON.stringify({
+        action: "reportActivity",
+        roomId: state.roomId,
+        memberId: myMemberId,
+        memberName: state.memberName || state.groupName,
+        groupName: state.groupName,
+        tabLeaves: state.monitor.tabLeaves,
+        awaySeconds: state.monitor.awaySeconds,
+        pasteCount: state.monitor.pasteCount,
+        pastedChars: state.monitor.pastedChars,
+        suspiciousPaste: state.monitor.suspiciousPaste
+      });
+
+      window.fbSend?.(JSON.parse(payload));
+    }
+
+    function onStudentLeaveViewport() {
+      if (state.role !== "student" || !state.roomId) return;
+      if (state.isRunningPythonPrompt) return;
+      if (state.isAway) return;
+      state.isAway = true;
+      state.awayStartMs = Date.now();
+      state.monitor.tabLeaves += 1;
+      saveLocalMonitor();
+      syncMonitorToServer(true);
+    }
+
+    function onStudentReturnViewport() {
+      if (state.role !== "student" || !state.roomId) return;
+      if (!state.isAway) return;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - state.awayStartMs) / 1000));
+      state.isAway = false;
+      state.monitor.awaySeconds += elapsedSec;
+      state.lastReturnFromAwayMs = Date.now();
+      saveLocalMonitor();
+      syncMonitorToServer(false);
+
+      const strictEnabled = state.roomData ? (state.roomData.strictMode !== false) : true;
+      if (strictEnabled) {
+        showToast(
+          `⚠️ Cảnh báo: Bạn vừa rời khỏi phòng thảo luận (${elapsedSec} giây). Hệ thống đã ghi nhận lần rời thứ ${state.monitor.tabLeaves}!`,
+          "error"
+        );
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        onStudentLeaveViewport();
+      } else {
+        onStudentReturnViewport();
+        resumePolling();
+      }
+    });
+
+    window.addEventListener("online", () => resumePolling());
+
+    window.addEventListener("blur", () => {
+      onStudentLeaveViewport();
+    });
+
+    window.addEventListener("focus", () => {
+      onStudentReturnViewport();
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (state.role === "student" && state.roomId) {
+        if (state.isAway) {
+          const elapsedSec = Math.max(1, Math.round((Date.now() - state.awayStartMs) / 1000));
+          state.monitor.awaySeconds += elapsedSec;
+          state.isAway = false;
+          saveLocalMonitor();
+        }
+        syncMonitorToServer(true);
+      }
+    });
+
+    window.handleComposerPaste = (e) => {
+      if (state.role !== "student" || !state.roomId) return;
+      const pasted = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+      const cleanLen = pasted.trim().length;
+      if (cleanLen <= 0) return;
+
+      state.lastPasteEventMs = Date.now();
+      state.monitor.pasteCount += 1;
+      state.monitor.pastedChars += cleanLen;
+
+      const justReturnedFromOtherTab = (Date.now() - state.lastReturnFromAwayMs) <= 20000;
+      const isSuspicious =
+        cleanLen >= 45 ||
+        (justReturnedFromOtherTab && cleanLen >= 20) ||
+        state.monitor.pastedChars >= 80;
+
+      if (isSuspicious) {
+        state.monitor.suspiciousPaste = true;
+      }
+
+      saveLocalMonitor();
+      syncMonitorToServer(false);
+
+      const strictEnabled = state.roomData ? (state.roomData.strictMode !== false) : true;
+      if (strictEnabled && isSuspicious) {
+        showToast(
+          `🚨 Phát hiện dán ${cleanLen} ký tự từ bên ngoài! Nội dung này đã được gắn cờ để giáo viên đối chiếu.`,
+          "error"
+        );
+      }
+    };
+
+    // =========================================================================
+    // CHUYỂN ĐỔI GIỮA 2 THẺ & LỌC THEO NHÓM
+    // =========================================================================
+    window.switchMainTab = (tabName) => {
+      state.activeMainTab = tabName;
+      const btnDisc = document.getElementById("main-tab-discussion");
+      const btnProg = document.getElementById("main-tab-progress");
+      const badgeDisc = document.getElementById("badge-tab-discussion");
+      const badgeProg = document.getElementById("badge-tab-progress");
+      const panelDisc = document.getElementById("panel-discussion");
+      const panelProg = document.getElementById("panel-progress");
+
+      if (tabName === "discussion") {
+        btnDisc.className = "flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all bg-indigo-600 text-white shadow-sm";
+        badgeDisc.className = "px-2 py-0.5 text-xs rounded-full bg-white/20 text-white font-semibold";
+
+        btnProg.className = "flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all text-slate-600 hover:bg-slate-50 hover:text-slate-900";
+        badgeProg.className = "px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-600 font-semibold";
+
+        panelDisc.classList.remove("hidden");
+        panelProg.classList.add("hidden");
+      } else {
+        btnProg.className = "flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all bg-indigo-600 text-white shadow-sm";
+        badgeProg.className = "px-2 py-0.5 text-xs rounded-full bg-white/20 text-white font-semibold";
+
+        btnDisc.className = "flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-sm transition-all text-slate-600 hover:bg-slate-50 hover:text-slate-900";
+        badgeDisc.className = "px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-600 font-semibold";
+
+        panelProg.classList.remove("hidden");
+        panelDisc.classList.add("hidden");
+        renderPerGroupProgress();
+      }
+      refreshIcons();
+    };
+
+    window.setGroupFilter = (normKey) => {
+      state.selectedGroupFilter = normKey || "ALL";
+      renderPosts();
+    };
+
+    window.jumpToGroupCode = (normKey) => {
+      state.selectedGroupFilter = normKey || "ALL";
+      switchMainTab("discussion");
+      renderPosts();
+      const gridEl = document.getElementById("posts-grid");
+      if (gridEl) {
+        gridEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+
+    function getLiveComposerLength() {
+      if (state.role !== "student") return 0;
+      const t = (document.getElementById("post-title")?.value || "").trim().length;
+      const c = (document.getElementById("post-content")?.value || "").trim().length;
+      // Luôn tính độ dài code Python bất kể khung code đang mở hay thu gọn
+      const code = getLiveCode().length;
+      return t + c + code;
+    }
+
+    window.handleComposerFocus = () => {
+      state.composerFocused = true;
+      state.lastTypingAt = Date.now();
+    };
+
+    window.handleComposerBlur = () => {
+      setTimeout(() => {
+        const activeEl = document.activeElement;
+        const inComposer = activeEl && (
+          activeEl.id === "post-title" ||
+          activeEl.id === "post-content" ||
+          activeEl.id === "post-code"
+        );
+        state.composerFocused = Boolean(inComposer);
+      }, 120);
+    };
+
+    window.handleLiveTyping = () => {
+      const liveLen = getLiveComposerLength();
+      const counterEl = document.getElementById("composer-char-counter");
+      if (counterEl) {
+        counterEl.textContent = `${liveLen} ký tự`;
+      }
+
+      if (state.role === "student" && state.roomId) {
+        const delta = liveLen - state.prevLiveLen;
+        const now = Date.now();
+        if (delta >= 60 && (now - state.lastTypingAt) < 1500 && (now - state.lastPasteEventMs) > 1500) {
+          state.monitor.pasteCount += 1;
+          state.monitor.pastedChars += delta;
+          state.monitor.suspiciousPaste = true;
+          saveLocalMonitor();
+          syncMonitorToServer(false);
+        }
+        state.prevLiveLen = liveLen;
+        state.lastTypingAt = now;
+      }
+
+      // Thanh tiến độ chỉ cần vẽ lại khi đang xem tab "Theo dõi tiến độ"
+      if (state.activeMainTab === "progress") renderPerGroupProgress();
+    };
+
+    // =========================================================================
+    // GỌI MÁY CHỦ: có giới hạn thời gian, thử lại an toàn, tự làm mới mỗi 15 giây
+    // =========================================================================
+    const POLL_MS = 15000;         // tự làm mới mỗi 15 giây, học sinh không cần bấm gì
+    const POLL_JITTER_MS = 2000;   // lệch ngẫu nhiên ±2 giây để cả lớp không gọi máy chủ cùng một lúc
+    // Chỉ thử lại tự động với thao tác mà gửi 2 lần vẫn cho cùng kết quả (createPost/addContribution đã có id chống trùng)
+    const RETRY_SAFE_ACTIONS = new Set(["setDiscussion", 
+      "studentJoin", "teacherJoin", "reportActivity", "createPost", "updatePost", "addContribution",
+      "updateTotalGroups", "togglePublic", "toggleStrictMode", "toggleHighlight"
+    ]);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const newClientId = (prefix) => prefix + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+
+    // Đếm thao tác ghi để lượt tải bảng cũ không ghi đè thay đổi vừa bấm
+    let pendingWrites = 0, writeSeq = 0;
+    async function callSheetApi(payload, opts = {}) {
+      if (["getBoard", "getFile", "reportActivity", "uploadFile"].includes(payload.action)) return sendToSheet(payload, opts);
+      pendingWrites++; writeSeq++;
+      try {
+        return await sendToSheet(payload, opts);
+      } finally {
+        pendingWrites--; writeSeq++;
+      }
+    }
+
+    async function sendToSheet(payload, opts = {}) {
+      while (!window.fbSend) await new Promise((r) => setTimeout(r, 100));   // chờ nạp Firebase
+      return window.fbSend(payload);
+      const timeoutMs = opts.timeoutMs || 25000;
+      const maxTry = RETRY_SAFE_ACTIONS.has(payload.action) ? (opts.retries === undefined ? 1 : opts.retries) + 1 : 1;
+      let lastErr = null;
+
+      for (let attempt = 1; attempt <= maxTry; attempt++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload),
+            signal: ctrl.signal
+          });
+          const text = await res.text();
+          let data;
+          try { data = JSON.parse(text); } catch (e) { throw new Error("Máy chủ trả về dữ liệu không hợp lệ (nếu lỗi lặp lại: giáo viên cần Triển khai phiên bản MỚI của Apps Script)"); }
+          if (data && data.busy && attempt < maxTry) { await sleep(800 * attempt); continue; }
+          return data;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < maxTry) await sleep(600 * attempt);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      throw lastErr || new Error("Không kết nối được máy chủ");
+    }
+
+    function markSync(ok, message) {
+      const dot = document.getElementById("sync-dot");
+      const text = document.getElementById("sync-text");
+      const box = document.getElementById("sync-indicator");
+      if (!dot || !text || !box) return;
+      if (ok) {
+        const t = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+        box.className = "inline-flex items-center gap-1.5 text-emerald-600 font-medium";
+        text.textContent = `Tự động cập nhật • ${t}`;
+      } else {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
+        box.className = "inline-flex items-center gap-1.5 text-amber-700 font-medium";
+        text.textContent = message || "Mất kết nối, đang thử lại...";
+      }
+    }
+
+    // ---- Vòng làm mới: dùng setTimeout nối tiếp (không bao giờ chồng 2 yêu cầu lên nhau) ----
+    function nextPollDelay() {
+      if (state.failCount > 0) return Math.min(60000, POLL_MS * Math.pow(2, Math.min(state.failCount, 2)));
+      return POLL_MS + (Math.random() * 2 - 1) * POLL_JITTER_MS;
+    }
+
+    function schedulePoll(delay) {
+      clearTimeout(state.pollTimer);
+      if (!state.roomId) return;
+      state.pollTimer = setTimeout(pollTick, delay);
+    }
+
+    async function pollTick() {
+      if (!state.roomId) return;
+      if (document.hidden) return;          // tab đang ẩn -> tạm dừng, sẽ chạy lại khi quay về (resumePolling)
+      await fetchBoardData();
+      schedulePoll(nextPollDelay());
+    }
+
+    function resumePolling() {
+      if (!state.roomId) return;
+      clearTimeout(state.pollTimer);
+      if (Date.now() - state.lastFetchAt > 4000) pollTick();
+      else schedulePoll(nextPollDelay());
+    }
+
+    // Nhiều nơi gọi cùng lúc (sau khi đăng bài, đúng nhịp 15s...) -> gộp lại, không bao giờ chạy song song
+    function fetchBoardData() {
+      if (state.fetchPromise) {
+        state.fetchAgain = true;
+        return state.fetchPromise;
+      }
+      state.fetchPromise = (async () => {
+        try {
+          do {
+            state.fetchAgain = false;
+            await fetchBoardOnce();
+          } while (state.fetchAgain && state.roomId);
+        } finally {
+          state.fetchPromise = null;
+        }
+      })();
+      return state.fetchPromise;
+    }
+
+    async function fetchBoardOnce() {
+      if (!state.roomId) return;
+      const roomAtStart = state.roomId;
+      state.lastFetchAt = Date.now();
+      const seqAtStart = writeSeq;
+      try {
+        const data = await callSheetApi({
+          action: "getBoard",
+          roomId: state.roomId,
+          role: state.role,
+          groupKey: state.groupKey || "",
+          groupName: state.groupName || "",
+          memberName: state.memberName || "",
+          memberId: myMemberId,
+          pin: state.teacherPin || "",
+          since: state.lastVersion || ""      // máy chủ trả "unchanged" nếu chưa có gì mới
+        }, { retries: 0, timeoutMs: 20000 });
+
+        if (state.roomId !== roomAtStart) return;   // người dùng đã thoát phòng trong lúc chờ
+
+        if (data && data.ok) {
+          state.failCount = 0;
+          state.lastErrorToast = "";
+          markSync(true);
+          if (data.unchanged) return;
+          if (pendingWrites > 0 || seqAtStart !== writeSeq) {   // dữ liệu đã cũ -> bỏ, tải lại sau
+            if (pendingWrites === 0) state.fetchAgain = true;
+            return;
+          }
+          state.lastVersion = data.version || "";
+          state.roomData = data.room;
+          state.posts = data.posts || [];
+          state.progressData = data.progress || null;
+          document.getElementById("board-room-title").textContent = state.roomData.title || state.roomId;
+          updateVisibilityUI();
+          renderPerGroupProgress();
+          renderPosts();
+        } else {
+          state.failCount = Math.min(state.failCount + 1, 2);
+          const msg = (data && data.error) || "Máy chủ báo lỗi";
+          markSync(false, msg);
+          if (state.lastErrorToast !== msg) { state.lastErrorToast = msg; showToast(msg, "error"); }
+        }
+      } catch (err) {
+        if (state.roomId !== roomAtStart) return;
+        state.failCount = Math.min(state.failCount + 1, 2);
+        markSync(false, "Mất kết nối, đang thử lại...");
+        console.error("Lỗi đồng bộ:", err);
+      }
+    }
+
+    // ---- Icon: chỉ xử lý các <i data-lucide> chưa chuyển, không vẽ lại icon cũ ----
+    function refreshIcons(root) {
+      if (!window.lucide) return;
+      const scope = root || document;
+      if (!scope.querySelector("[data-lucide]")) return;
+      lucide.createIcons({ root: scope });
+      scope.querySelectorAll("svg[data-lucide]").forEach((n) => n.removeAttribute("data-lucide"));
+    }
+
+    // =========================================================================
+    // RENDER THANH TIẾN ĐỘ RIÊNG CHO TỪNG NHÓM (MÀU THEO MÀU THẺ ĐÃ CHỌN)
+    // =========================================================================
+    // Chiều cao khung nội dung mỗi thẻ trên màn hình GV (class Tailwind). Muốn thẻ cao/thấp hơn: đổi tại đây,
+    // ví dụ "h-64 lg:h-72" (thấp hơn) hoặc "h-80 lg:h-96" (cao hơn).
+    const TEACHER_CARD_BODY_CLASS = "h-72 lg:h-80";
+
+    const PROGRESS_FULL_CHARS = 3000;
+
+    function renderPerGroupProgress() {
+      const prog = state.progressData;
+      const isPublic = state.roomData?.isPublic === true;
+      const targetGroups = Math.max(1, state.roomData?.totalGroups || prog?.totalGroups || 4);
+      const editId = document.getElementById("edit-post-id")?.value || "";
+      const liveComposerLen = getLiveComposerLength();
+      const liveComposerColor = document.getElementById("post-color")?.value || getDefaultColorForGroup(state.groupName);
+      const myNormGroup = state.groupName ? normalizeVi(state.groupName) : "";
+
+      const groupMap = new Map();
+
+      if (prog && Array.isArray(prog.groups)) {
+        prog.groups.forEach(g => {
+          const norm = normalizeVi(g.groupName);
+          if (!norm) return;
+          const validColor = getDefaultColorForGroup(g.groupName);
+          const hasSub = g.hasSubmitted !== undefined ? Boolean(g.hasSubmitted) : true;
+          groupMap.set(norm, {
+            normKey: norm,
+            groupName: g.groupName,
+            cardColor: validColor,
+            hasExplicitColor: Boolean(g.cardColor && CARD_THEMES[g.cardColor]),
+            charLength: 0,
+            wordCount: 0,
+            postCount: 0,
+            hasCode: false,
+            hasSubmittedOnServer: hasSub,
+            contentHiddenByLock: (state.role === "student" && !isPublic && norm !== myNormGroup && hasSub),
+            monitor: g.monitor || null
+          });
+        });
+      }
+
+      state.posts.forEach(post => {
+        const norm = normalizeVi(post.groupName);
+        if (!norm) return;
+
+        const postValidColor = (post.cardColor && CARD_THEMES[post.cardColor]) ? post.cardColor : null;
+        const effective = getEffectivePostData(post);
+
+        if (!groupMap.has(norm)) {
+          groupMap.set(norm, {
+            normKey: norm,
+            groupName: post.groupName,
+            cardColor: postValidColor || getDefaultColorForGroup(post.groupName),
+            hasExplicitColor: Boolean(postValidColor),
+            charLength: 0,
+            wordCount: 0,
+            postCount: 0,
+            hasCode: false,
+            hasSubmittedOnServer: true,
+            contentHiddenByLock: false,
+            monitor: post.monitor || null
+          });
+        }
+
+        const entry = groupMap.get(norm);
+        entry.groupName = post.groupName || entry.groupName;
+        entry.contentHiddenByLock = false;
+        entry.hasSubmittedOnServer = true;
+        if (!entry.monitor && post.monitor) entry.monitor = post.monitor;
+
+        if (!entry.hasExplicitColor && postValidColor) {
+          entry.cardColor = postValidColor;
+          entry.hasExplicitColor = true;
+        }
+
+        entry.postCount += 1;
+
+        const titleStr = (post.title || "").trim();
+        const contentStr = effective.displayContent;
+        const codeStr = effective.displayCode;
+
+        const contribList = Array.isArray(post.contributions) ? post.contributions : [];
+        const contribText = contribList.map(c => `${c.memberName || ""}: ${c.text || ""}`).join(" ").trim();
+
+        let postChars = titleStr.length + contentStr.length + codeStr.length + contribText.length;
+        let combinedText = `${titleStr} ${contentStr} ${codeStr} ${contribText}`.trim();
+
+        if (state.role === "student" && editId && post.id === editId) {
+          postChars = liveComposerLen + contribText.length;
+          entry.cardColor = (liveComposerColor && CARD_THEMES[liveComposerColor]) ? liveComposerColor : entry.cardColor;
+          const liveT = (document.getElementById("post-title")?.value || "").trim();
+          const liveC = (document.getElementById("post-content")?.value || "").trim();
+          const liveCode = getLiveCode();
+          combinedText = `${liveT} ${liveC} ${liveCode}`.trim();
+          if (liveCode.length > 0) entry.hasCode = true;
+        } else if (codeStr.length > 0) {
+          entry.hasCode = true;
+        }
+
+        entry.charLength += postChars;
+        entry.wordCount += combinedText ? combinedText.split(/\s+/).length : 0;
+      });
+
+      if (state.role === "student" && myNormGroup) {
+        const chosenColor = (liveComposerColor && CARD_THEMES[liveComposerColor])
+          ? liveComposerColor
+          : getDefaultColorForGroup(state.groupName);
+
+        if (!groupMap.has(myNormGroup)) {
+          groupMap.set(myNormGroup, {
+            normKey: myNormGroup,
+            groupName: state.groupName,
+            cardColor: chosenColor,
+            hasExplicitColor: true,
+            charLength: 0,
+            wordCount: 0,
+            postCount: 0,
+            hasCode: false,
+            hasSubmittedOnServer: false,
+            contentHiddenByLock: false,
+            monitor: null
+          });
+        }
+
+        const myEntry = groupMap.get(myNormGroup);
+        if (!editId) {
+          if (myEntry.postCount === 0 || liveComposerLen > 0) {
+            myEntry.cardColor = chosenColor;
+          }
+          if (liveComposerLen > 0) {
+            myEntry.charLength += liveComposerLen;
+            const liveT = (document.getElementById("post-title")?.value || "").trim();
+            const liveC = (document.getElementById("post-content")?.value || "").trim();
+            const liveCode = getLiveCode();
+            const liveCombined = `${liveT} ${liveC} ${liveCode}`.trim();
+            myEntry.wordCount += liveCombined ? liveCombined.split(/\s+/).length : 0;
+            if (liveCode.length > 0) myEntry.hasCode = true;
+          }
+        }
+      }
+
+      for (let i = 1; i <= targetGroups; i++) {
+        const defaultName = `Nhóm ${i}`;
+        const norm = normalizeVi(defaultName);
+        if (!groupMap.has(norm)) {
+          groupMap.set(norm, {
+            normKey: norm,
+            groupName: defaultName,
+            cardColor: getDefaultColorForGroup(defaultName),
+            hasExplicitColor: false,
+            charLength: 0,
+            wordCount: 0,
+            postCount: 0,
+            hasCode: false,
+            hasSubmittedOnServer: false,
+            contentHiddenByLock: false,
+            monitor: null
+          });
+        }
+      }
+
+      const allGroups = Array.from(groupMap.values()).sort((a, b) =>
+        a.groupName.localeCompare(b.groupName, "vi", { numeric: true })
+      );
+
+      const submittedGroupsCount = allGroups.filter(g => g.hasSubmittedOnServer || g.postCount > 0).length;
+      const totalDisplayGroups = Math.max(targetGroups, allGroups.length);
+      const pctGroups = totalDisplayGroups > 0 ? Math.min(100, Math.round((submittedGroupsCount / totalDisplayGroups) * 100)) : 0;
+      const joinedTotal = prog?.totalJoinedMembers ?? 0;
+
+      document.getElementById("progress-groups-stat").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm đã nộp (${pctGroups}%)`;
+      document.getElementById("badge-tab-progress").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm`;
+      document.getElementById("target-groups-val").textContent = targetGroups;
+
+      document.getElementById("progress-subtitle").textContent =
+        joinedTotal > 0
+          ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
+          : `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
+
+      // Mốc cố định: đạt PROGRESS_FULL_CHARS ký tự = 100% (không so với nhóm dài nhất nữa)
+      const scaleCeiling = PROGRESS_FULL_CHARS;
+
+      const listContainer = document.getElementById("per-group-progress-list");
+      const progressHtml = allGroups.map((grp) => {
+        const theme = resolveTheme(grp.cardColor);
+        const isMyGroup = state.role === "student" && grp.normKey === myNormGroup;
+        const isActive = grp.hasSubmittedOnServer || grp.postCount > 0 || grp.charLength > 0;
+        const canJumpToCode = grp.postCount > 0 && (state.role === "teacher" || isPublic || isMyGroup);
+
+        let widthPercent = 0;
+        let lengthLabel = "";
+        let statusTag = "";
+        let barGradient = theme.bar;
+        let dotClass = isActive ? theme.indicator : "bg-slate-300";
+        let containerClass = isActive ? theme.rowBg : "border-slate-200/90 bg-slate-50/40";
+
+        if (grp.contentHiddenByLock) {
+          widthPercent = 35;
+          lengthLabel = "Đã nộp bài (Đang ẩn chi tiết khi khóa phòng)";
+          barGradient = "from-amber-400 to-amber-500";
+          dotClass = "bg-amber-500";
+          containerClass = "border-amber-200/80 bg-amber-50/30";
+          statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-amber-50 text-amber-700 border border-amber-200">🔒 Đã nộp</span>`;
+        } else if (!isActive) {
+          widthPercent = 0;
+          lengthLabel = "0 ký tự (Chưa bắt đầu)";
+          statusTag = `<span class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-500">Chưa nộp</span>`;
+        } else {
+          const rawPct = Math.round((grp.charLength / scaleCeiling) * 100);
+          widthPercent = grp.charLength > 0 ? Math.max(4, Math.min(100, rawPct)) : 0;
+          lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ) • ${Math.min(100, rawPct)}%`;
+          statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
+        }
+
+        let teacherAlertBadges = "";
+        if (state.role === "teacher" && grp.monitor) {
+          const m = grp.monitor;
+          if (m.tabLeaves > 0) {
+            teacherAlertBadges += `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-amber-100 text-amber-900 border border-amber-300">⚠️ Rời tab: ${m.tabLeaves} lần (${m.awaySeconds}s)</span>`;
+          }
+          if (m.suspiciousPaste || m.pastedChars >= 45) {
+            teacherAlertBadges += `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-rose-100 text-rose-800 border border-rose-300">🚨 Dán: ${m.pastedChars} ký tự</span>`;
+          }
+        }
+
+        const viewCodeBtnHtml = canJumpToCode
+          ? `<button type="button" data-key="${escapeHtml(grp.normKey)}" onclick="jumpToGroupCode(this.dataset.key)"
+               class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[11px] shadow-xs transition">
+               <i data-lucide="code-2" class="w-3 h-3"></i> Xem bài & code
+             </button>`
+          : "";
+
+        return `
+          <div class="px-3.5 py-2 rounded-xl border ${containerClass} ${isMyGroup ? 'ring-2 ring-indigo-300/70' : ''} transition-all">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-2.5 h-2.5 rounded-full ${dotClass} shrink-0"></span>
+                <span class="font-bold text-slate-900 text-sm">${escapeHtml(grp.groupName)}</span>
+                ${isMyGroup ? `<span class="px-2 py-0.5 text-[10px] font-bold bg-indigo-600 text-white rounded-md">Nhóm bạn</span>` : ""}
+                ${statusTag}
+                ${grp.hasCode ? `<span class="px-2 py-0.5 text-[10px] font-semibold bg-slate-200/80 text-slate-700 rounded-md">+ Code Python</span>` : ""}
+                ${teacherAlertBadges}
+              </div>
+
+              <div class="flex items-center gap-2.5 text-xs">
+                <span class="font-bold text-slate-800">${lengthLabel}</span>
+                ${viewCodeBtnHtml}
+              </div>
+            </div>
+
+            <!-- Thanh tiến độ riêng của nhóm -->
+            <div class="w-full h-2.5 bg-white/90 border border-slate-200/80 rounded-full overflow-hidden">
+              <div style="width: ${widthPercent}%"
+                class="h-full rounded-full bg-gradient-to-r ${isActive ? barGradient : 'from-slate-300 to-slate-300'} transition-all duration-500 ease-out">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Chỉ vẽ khi đang xem tab này và nội dung thật sự thay đổi
+      if (state.activeMainTab === "progress" && listContainer.dataset.sig !== progressHtml) {
+        listContainer.innerHTML = progressHtml;
+        listContainer.dataset.sig = progressHtml;
+        refreshIcons(listContainer);
+      }
+    }
+
+    window.changeTotalGroups = async (delta) => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const current = state.roomData.totalGroups || 4;
+      const nextVal = Math.max(1, Math.min(50, current + delta));
+      state.roomData.totalGroups = nextVal;
+      if (state.progressData) state.progressData.totalGroups = nextVal;
+      renderPerGroupProgress();
+
+      try {
+        await callSheetApi({
+          action: "updateTotalGroups",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          totalGroups: nextVal
+        });
+      } catch (err) {
+        showToast("Không thể cập nhật tổng số nhóm!", "error");
+      }
+    };
+
+   
+
+    function isCodeEnabled() {
+      return state.roomData ? state.roomData.codeEnabled === true : false;
+    }
+
+    // Nội dung ô code đang soạn (rỗng nếu GV đã ẩn khung Python)
+    function getLiveCode() {
+      return isCodeEnabled() ? (document.getElementById("post-code")?.value || "").trim() : "";
+    }
+
+    window.toggleCodeDrawer = (forceState = null) => {
+      state.codeDrawerOpen = forceState !== null ? forceState : !state.codeDrawerOpen;
+      const drawer = document.getElementById("code-drawer");
+      const btnText = document.getElementById("btn-toggle-code-text");
+      drawer.classList.toggle("hidden", !(isCodeEnabled() && state.codeDrawerOpen));
+      btnText.textContent = state.codeDrawerOpen ? "Thu gọn khung Code" : "Mở khung Code Python";
+    };
+
+    let skulptWarmed = false;
+    function applyCodeMode() {
+      const enabled = isCodeEnabled();
+      const btn = document.getElementById("btn-toggle-code");
+      if (btn) btn.classList.toggle("hidden", !enabled);
+      toggleCodeDrawer(state.codeDrawerOpen);
+      // Học sinh: tải sẵn trình chạy Python lúc rảnh (chỉ khi GV đã bật Python)
+      if (enabled && state.role === "student" && !skulptWarmed) {
+        skulptWarmed = true;
+        const warm = () => loadSkulpt().catch(() => {});
+        if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 8000 });
+        else setTimeout(warm, 3000);
+      }
+    }
+
+    window.toggleCodeMode = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const prev = state.roomData.codeEnabled === true;
+      const next = !prev;
+      state.roomData.codeEnabled = next;
+      updateVisibilityUI();
+      renderPerGroupProgress();
+      renderPosts();
+      try {
+        const res = await callSheetApi({
+          action: "toggleCodeEnabled",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          codeEnabled: next
+        });
+        if (!res.ok) throw new Error(res.error || "Lỗi cập nhật");
+        showToast(next
+          ? "Đã hiện khung nhập code Python cho học sinh."
+          : "Đã ẩn hẳn khung Python (code đã nộp vẫn được giữ nguyên, hiện lại khi bật).", "info");
+      } catch (err) {
+        state.roomData.codeEnabled = prev;
+        updateVisibilityUI();
+        renderPerGroupProgress();
+        renderPosts();
+        showToast(err.message || "Không thể đổi chế độ Python!", "error");
+      }
+    };
+
+    window.switchRole = (role) => {
+      state.role = role;
+      const tabStu = document.getElementById("tab-student");
+      const tabTch = document.getElementById("tab-teacher");
+      const formStu = document.getElementById("form-student");
+      const formTch = document.getElementById("form-teacher");
+
+      if (role === "student") {
+        tabStu.className = "flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition";
+        tabTch.className = "flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition";
+        formStu.classList.remove("hidden");
+        formTch.classList.add("hidden");
+      } else {
+        tabTch.className = "flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition";
+        tabStu.className = "flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition";
+        formTch.classList.remove("hidden");
+        formStu.classList.add("hidden");
+      }
+    };
+
+    window.handleStudentJoin = async (e) => {
+      e.preventDefault();
+      if (!isConfigured) return showToast("Vui lòng dán link SCRIPT_URL trước!", "error");
+
+      const roomId = document.getElementById("stu-room-id").value.trim().toUpperCase();
+      const groupName = document.getElementById("stu-group-name").value.trim();
+      const memberName = document.getElementById("stu-member-name").value.trim();
+      if (!roomId || !groupName) return;
+
+      const btn = document.getElementById("btn-stu-join");
+      btn.disabled = true;
+      btn.innerHTML = `<span>Đang kiểm tra phòng...</span>`;
+
+      try {
+        const res = await callSheetApi({
+          action: "studentJoin",
+          roomId,
+          groupName,
+          memberId: myMemberId,
+          memberName: memberName || groupName
+        });
+        if (!res.ok) {
+          showToast(res.error || "Không tìm thấy phòng!", "error");
+          return;
+        }
+        state.role = "student";
+        state.roomId = roomId;
+        state.groupName = groupName;
+        state.memberName = memberName || groupName;
+        state.groupKey = getNormalizedGroupKey(roomId, groupName);
+        state.teacherPin = "";
+        state.selectedGroupFilter = "ALL";
+        state.composerFocused = false;
+        state.lastTypingAt = 0;
+        state.isAway = false;
+        state.postOutputs = {};
+        state.monitor = { tabLeaves: 0, awaySeconds: 0, pasteCount: 0, pastedChars: 0, suspiciousPaste: false };
+        loadLocalMonitor();
+        await enterBoard();
+      } catch (err) {
+        showToast("Lỗi kết nối Google Sheets. Hãy kiểm tra quyền truy cập 'Bất kỳ ai'!", "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>Vào bảng thảo luận</span><i data-lucide="arrow-right" class="w-4 h-4"></i>`;
+        refreshIcons();
+      }
+    };
+
+    window.handleTeacherJoin = async (e) => {
+      e.preventDefault();
+      if (!isConfigured) return showToast("Vui lòng dán link SCRIPT_URL trước!", "error");
+
+      const roomId = document.getElementById("tch-room-id").value.trim().toUpperCase();
+      const title = document.getElementById("tch-room-title").value.trim();
+      const pin = document.getElementById("tch-pin").value.trim();
+      if (!roomId || !pin) return;
+
+      const btn = document.getElementById("btn-tch-join");
+      btn.disabled = true;
+      btn.innerHTML = `<span>Đang kết nối Google Sheets...</span>`;
+
+      try {
+        const res = await callSheetApi({ action: "teacherJoin", roomId, title, pin });
+        if (!res.ok) {
+          showToast(res.error || "Không thể mở phòng!", "error");
+          return;
+        }
+        showToast(res.created ? `Đã tạo phòng "${roomId}" trên Google Sheets!` : `Đã vào phòng "${roomId}"!`, "success");
+        state.role = "teacher";
+        state.roomId = roomId;
+        state.teacherPin = pin;
+        state.groupKey = "";
+        state.selectedGroupFilter = "ALL";
+        state.composerFocused = false;
+        state.lastTypingAt = 0;
+        state.postOutputs = {};
+        await enterBoard();
+      } catch (err) {
+        showToast("Lỗi kết nối Google Sheets. Hãy kiểm tra lại link Web App!", "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="key-round" class="w-4 h-4"></i><span>Mở bảng điều khiển Giáo viên</span>`;
+        refreshIcons();
+      }
+    };
+
+    async function enterBoard() {
+      document.getElementById("screen-lobby").classList.add("hidden");
+      document.getElementById("screen-board").classList.remove("hidden");
+      document.getElementById("board-room-badge").textContent = state.roomId;
+
+      if (state.role === "teacher") {
+        document.getElementById("board-role-label").textContent = "Giáo viên quản trị";
+        document.getElementById("teacher-controls").classList.remove("hidden");
+        document.getElementById("teacher-group-target").classList.remove("hidden");
+        document.getElementById("teacher-group-target").classList.add("inline-flex");
+        document.getElementById("student-status-pill").classList.add("hidden");
+        document.getElementById("student-banner").classList.add("hidden");
+        document.getElementById("student-composer").classList.add("hidden");
+        document.getElementById("composer-collapsed-bar").classList.add("hidden");
+      } else {
+        const displayLabel = state.memberName && state.memberName !== state.groupName
+          ? `Nhóm: ${state.groupName} (${state.memberName})`
+          : `Nhóm: ${state.groupName}`;
+        document.getElementById("board-role-label").textContent = displayLabel;
+        document.getElementById("teacher-controls").classList.add("hidden");
+        document.getElementById("teacher-group-target").classList.add("hidden");
+        document.getElementById("teacher-group-target").classList.remove("inline-flex");
+        document.getElementById("student-status-pill").classList.remove("hidden");
+        document.getElementById("student-banner").classList.remove("hidden");
+        document.getElementById("student-composer").classList.remove("hidden");
+        toggleCodeDrawer(true);
+        updateStudentSelfMonitorUI();
+      }
+
+      switchMainTab("discussion");
+      state.lastVersion = "";
+      state.failCount = 0;
+      await fetchBoardData();
+      schedulePoll(nextPollDelay());
+      refreshIcons();
+    }
+
+    // ===== NỘI DUNG THẢO LUẬN CỦA GIÁO VIÊN =====
+    let topicCollapsed = false;
+
+    function renderTopic() {
+      const t = state.roomData?.discussion || {};
+      const has = Boolean(t.content || t.questions);
+      const isTeacher = state.role === "teacher";
+      const editing = !document.getElementById("topic-editor").classList.contains("hidden");
+      document.getElementById("topic-panel").classList.toggle("hidden", !state.roomData || (!has && !isTeacher));
+      const editBtn = document.getElementById("btn-topic-edit");
+      editBtn.classList.toggle("hidden", !isTeacher || editing);
+      editBtn.textContent = has ? "Sửa nội dung" : "Soạn nội dung";
+      const foldBtn = document.getElementById("btn-topic-collapse");
+      foldBtn.classList.toggle("hidden", !has || editing);
+      foldBtn.textContent = topicCollapsed ? "Mở rộng" : "Thu gọn";
+      const view = document.getElementById("topic-view");
+      view.classList.toggle("hidden", topicCollapsed || editing);
+      let html = "";
+      if (t.content) html += `<div class="whitespace-pre-wrap leading-relaxed">${formatDiscussionText(t.content)}</div>`;
+      if (t.questions) html += `<div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><p class="font-bold text-amber-900 mb-1">❓ Câu hỏi thảo luận</p><div class="whitespace-pre-wrap leading-relaxed">${formatDiscussionText(t.questions)}</div></div>`;
+      if (!has) html = `<p class="text-slate-500">Chưa có nội dung. Bấm "Soạn nội dung" để đăng cho cả lớp.</p>`;
+      if (view.innerHTML !== html) view.innerHTML = html;   // tránh nhảy vị trí cuộn khi tự làm mới
+    }
+
+    window.toggleTopicView = () => { topicCollapsed = !topicCollapsed; renderTopic(); };
+
+    window.openTopicEditor = () => {
+      const t = state.roomData?.discussion || {};
+      document.getElementById("topic-content").value = t.content || "";
+      document.getElementById("topic-questions").value = t.questions || "";
+      document.getElementById("topic-editor").classList.remove("hidden");
+      renderTopic();
+    };
+
+    window.closeTopicEditor = () => {
+      document.getElementById("topic-editor").classList.add("hidden");
+      renderTopic();
+    };
+
+    window.saveTopic = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const btn = document.getElementById("btn-topic-save");
+      btn.disabled = true;
+      try {
+        const res = await callSheetApi({
+          action: "setDiscussion",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          content: document.getElementById("topic-content").value,
+          questions: document.getElementById("topic-questions").value
+        });
+        if (!res.ok) throw new Error(res.error || "Lỗi lưu nội dung");
+        state.roomData.discussion = res.discussion;
+        topicCollapsed = false;
+        closeTopicEditor();
+        showToast(res.discussion ? "Đã đăng nội dung thảo luận cho cả lớp." : "Đã gỡ nội dung thảo luận.", "success");
+      } catch (err) {
+        showToast(err.message || "Không lưu được nội dung!", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    function updateVisibilityUI() {
+      if (!state.roomData) return;
+      renderTopic();
+      const isPublic = state.roomData.isPublic === true;
+      const strictMode = state.roomData.strictMode !== false;
+      const codeOn = state.roomData.codeEnabled === true;
+      applyCodeMode();
+
+      if (state.role === "teacher") {
+        const codeBtn = document.getElementById("btn-toggle-code-mode");
+        const codeText = document.getElementById("code-mode-text");
+        if (codeBtn && codeText) {
+          codeBtn.className = codeOn
+            ? "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+            : "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200";
+          codeText.textContent = codeOn ? "Python: Bật" : "Python: Ẩn";
+        }
+        const btn = document.getElementById("btn-toggle-public");
+        const icon = document.getElementById("toggle-status-icon");
+        const text = document.getElementById("toggle-status-text");
+
+        if (isPublic) {
+          btn.className = "flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-semibold text-sm border-2 border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all shadow-sm";
+          icon.textContent = "🔓";
+          text.textContent = "Đang công khai toàn lớp";
+        } else {
+          btn.className = "flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-semibold text-sm border-2 border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-all shadow-sm";
+          icon.textContent = "🔒";
+          text.textContent = "Đang ẩn bài các nhóm";
+        }
+
+        const strictBtn = document.getElementById("btn-toggle-strict");
+        const strictText = document.getElementById("strict-status-text");
+        if (strictMode) {
+          strictBtn.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100";
+          strictText.textContent = "Giám sát: Bật";
+        } else {
+          strictBtn.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs border transition-all bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200";
+          strictText.textContent = "Giám sát: Tắt";
+        }
+      } else {
+        const pill = document.getElementById("student-status-pill");
+        const banner = document.getElementById("student-banner");
+        const bannerContent = document.getElementById("student-banner-content");
+        const strictTag = strictMode
+          ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 bg-white/80 px-2.5 py-0.5 rounded-full border border-indigo-200/80"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Đang bật giám sát chuyển tab & dán bài</span>`
+          : "";
+
+        if (isPublic) {
+          pill.className = "px-3 py-1 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 flex items-center gap-1.5";
+          pill.innerHTML = `<span>🔓 Đang mở toàn lớp</span>`;
+
+          banner.className = "border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-sm text-emerald-800";
+          bannerContent.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="heart" class="w-4 h-4 text-rose-500 shrink-0"></i><span><strong>Đã mở công khai:</strong> Bạn có thể xem bài và tệp đính kèm của các nhóm${codeOn ? ", chạy thử code" : ""} rồi bấm <strong>Thả tim</strong> cho thẻ hữu ích. Bài làm đã được <strong>khóa chỉnh sửa</strong>.</span></div>${strictTag}`;
+        } else {
+          pill.className = "px-3 py-1 rounded-full text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-800 flex items-center gap-1.5";
+          pill.innerHTML = `<span>🔒 Làm việc độc lập</span>`;
+
+          banner.className = "border-b border-amber-200 bg-amber-50/80 px-4 py-2 text-sm text-amber-900";
+          bannerContent.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="lock" class="w-4 h-4 text-amber-600 shrink-0"></i><span>Giáo viên đang bật chế độ làm việc độc lập. Các thành viên trong nhóm bấm nút <strong>Sửa bài</strong> trên thẻ của nhóm mình để cùng biên tập.</span></div>${strictTag}`;
+        }
+        refreshIcons();
+      }
+    }
+
+    window.toggleRoomPublic = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const nextState = !(state.roomData.isPublic === true);
+      state.roomData.isPublic = nextState;
+      updateVisibilityUI();
+      renderPerGroupProgress();
+      renderPosts();
+
+      try {
+        const res = await callSheetApi({
+          action: "togglePublic",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          isPublic: nextState
+        });
+        if (!res.ok) {
+          showToast(res.error || "Lỗi cập nhật trạng thái!", "error");
+          return;
+        }
+        showToast(nextState ? "Đã mở công khai! Cả lớp xem và thả tim được; các nhóm không sửa bài được nữa." : "Đã ẩn bài các nhóm; các nhóm có thể sửa bài trở lại.", "success");
+      } catch (err) {
+        showToast("Lỗi cập nhật trạng thái!", "error");
+      }
+    };
+
+    window.toggleStrictMode = async () => {
+      if (state.role !== "teacher" || !state.roomData) return;
+      const nextStrict = !(state.roomData.strictMode !== false);
+      state.roomData.strictMode = nextStrict;
+      updateVisibilityUI();
+
+      try {
+        const res = await callSheetApi({
+          action: "toggleStrictMode",
+          roomId: state.roomId,
+          pin: state.teacherPin,
+          strictMode: nextStrict
+        });
+        if (!res.ok) {
+          showToast(res.error || "Lỗi cập nhật chế độ giám sát!", "error");
+          return;
+        }
+        showToast(
+          nextStrict
+            ? "Đã bật cảnh báo trực tiếp khi học sinh rời tab hoặc dán văn bản!"
+            : "Đã tắt cảnh báo trên màn hình học sinh (hệ thống vẫn ghi nhận cho giáo viên).",
+          "info"
+        );
+      } catch (err) {
+        showToast("Lỗi cập nhật chế độ giám sát!", "error");
+      }
+    };
+
+    window.toggleLikePost = async (postId) => {
+      const isPublic = state.roomData?.isPublic === true;
+      if (!isPublic) {
+        showToast("Chỉ có thể thả tim khi giáo viên mở chế độ công khai!", "info");
+        return;
+      }
+
+      const post = state.posts.find(p => p.id === postId);
+      if (!post || checkIsMine(post)) return;
+
+      const prevLiked = Boolean(post.isLikedByMe);
+      const prevCount = post.likeCount || 0;
+      post.isLikedByMe = !prevLiked;
+      post.likeCount = prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1;
+      renderPosts();
+
+      try {
+        const res = await callSheetApi({
+          action: "toggleLike",
+          id: postId,
+          memberId: myMemberId,
+          groupKey: state.groupKey || "",
+          groupName: state.groupName || ""
+        });
+        if (!res.ok) {
+          post.isLikedByMe = prevLiked;
+          post.likeCount = prevCount;
+          renderPosts();
+          showToast(res.error || "Không thể thả tim!", "error");
+        } else {
+          post.isLikedByMe = res.liked;
+          post.likeCount = res.likeCount;
+          renderPosts();
+        }
+      } catch (err) {
+        post.isLikedByMe = prevLiked;
+        post.likeCount = prevCount;
+        renderPosts();
+        showToast("Lỗi kết nối khi thả tim!", "error");
+      }
+    };
+
+    window.handlePostSubmit = async (e) => {
+      e.preventDefault();
+      const title = "";
+const content = document.getElementById("post-content").value.trim();
+// Luôn lấy nội dung code Python kể cả khi người dùng bấm thu gọn khung code
+const code = isCodeEnabled() ? document.getElementById("post-code").value.replace(/\s+$/, "") : "";
+const cardColor = getDefaultColorForGroup(state.groupName);
+const editId = document.getElementById("edit-post-id").value;
+
+if (state.composerFiles.some((f) => f.status === "uploading")) {
+  showToast("Tệp đính kèm đang tải lên, vui lòng đợi xong rồi hãy đăng!", "info");
+  return;
+}
+const fileIds = state.composerFiles.filter((f) => f.status === "ok").map((f) => f.id);
+if (!content && !code && fileIds.length === 0) {
+  showToast("Vui lòng nhập nội dung thảo luận (hoặc đính kèm tệp) trước khi đăng!", "error");
+  return;
+}
+      const btn = document.getElementById("btn-submit-post");
+      const btnText = document.getElementById("btn-submit-post-text");
+      btn.disabled = true;
+      btnText.textContent = "Đang gửi...";
+
+      try {
+        let res;
+        if (editId) {
+          res = await callSheetApi({
+            action: "updatePost",
+            id: editId,
+            groupKey: state.groupKey,
+            authorId: state.groupKey,
+            memberId: myMemberId,
+            memberName: state.memberName,
+            groupName: state.groupName,
+            title,
+            content,
+            code,
+            cardColor,
+            files: fileIds,
+            monitor: state.monitor
+          });
+          if (!res.ok) {
+            showToast(res.error || "Không thể sửa bài!", "error");
+            return;
+          }
+          delete state.postOutputs[editId];
+          showToast("Đã cập nhật thẻ bài của nhóm!", "success");
+        } else {
+          res = await callSheetApi({
+            action: "createPost",
+            id: newClientId("post"),
+            roomId: state.roomId,
+            groupName: state.groupName,
+            groupKey: state.groupKey,
+            authorId: state.groupKey,
+            memberId: myMemberId,
+            memberName: state.memberName,
+            title,
+            content,
+            code,
+            cardColor,
+            files: fileIds,
+            monitor: state.monitor
+          });
+          if (!res.ok) {
+            showToast(res.error || "Không thể đăng bài!", "error");
+            return;
+          }
+          if (res.id) rememberPostId(res.id);
+          showToast("Đã đăng thẻ thảo luận lên bảng!", "success");
+        }
+        const files = state.composerFiles.filter((f) => f.status === "ok").map((f) => ({ id: f.id, name: f.name, size: f.size, mime: f.mime || "" }));
+        const old = state.posts.find((p) => p.id === (editId || res.id));
+        if (old) {
+          Object.assign(old, { content, cardColor, files }, isCodeEnabled() ? { code } : {});
+        } else if (!editId && res.id) {
+          state.posts.unshift({
+            id: res.id, roomId: state.roomId, groupName: state.groupName, isMine: true, title, content, code, cardColor, files,
+            isHighlighted: false, createdAt: new Date().toISOString(), likeCount: 0, isLikedByMe: false,
+            editors: [{ id: myMemberId, name: state.memberName }], contributions: [], monitor: null
+          });
+        }
+        state.composerFocused = false;
+        state.lastTypingAt = 0;
+        resetComposer();
+        renderPosts();
+        fetchBoardData();   // đồng bộ ở nền, không bắt người dùng chờ
+      } catch (err) {
+        showToast("Lỗi khi gửi bài lên Google Sheets!", "error");
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = "Đăng thẻ bài";
+      }
+    };
+
+    function renderGroupFilterBar(allVisiblePosts) {
+      const bar = document.getElementById("group-filter-bar");
+      const btnWrap = document.getElementById("group-filter-buttons");
+      if (!bar || !btnWrap) return;
+
+      const groupMap = new Map();
+      allVisiblePosts.forEach(p => {
+        const norm = normalizeVi(p.groupName);
+        if (norm && !groupMap.has(norm)) {
+          groupMap.set(norm, p.groupName);
+        }
+      });
+
+      if (groupMap.size <= 1) {
+        bar.classList.add("hidden");
+        state.selectedGroupFilter = "ALL";
+        return;
+      }
+
+      if (state.selectedGroupFilter !== "ALL" && !groupMap.has(state.selectedGroupFilter)) {
+        state.selectedGroupFilter = "ALL";
+      }
+
+      bar.classList.remove("hidden");
+      const sortedGroups = Array.from(groupMap.entries()).sort((a, b) =>
+        a[1].localeCompare(b[1], "vi", { numeric: true })
+      );
+
+      const allActive = state.selectedGroupFilter === "ALL";
+      let html = `
+        <button type="button" onclick="setGroupFilter('ALL')"
+          class="px-2.5 py-1 rounded-lg font-semibold transition ${
+            allActive
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+          }">
+          Tất cả (${allVisiblePosts.length})
+        </button>
+      `;
+
+      html += sortedGroups.map(([normKey, label]) => {
+        const active = state.selectedGroupFilter === normKey;
+        return `
+          <button type="button" data-key="${escapeHtml(normKey)}" onclick="setGroupFilter(this.dataset.key)"
+            class="px-2.5 py-1 rounded-lg font-semibold transition ${
+              active
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700'
+            }">
+            ${escapeHtml(label)}
+          </button>
+        `;
+      }).join("");
+
+      if (btnWrap.dataset.sig !== html) {
+        btnWrap.innerHTML = html;
+        btnWrap.dataset.sig = html;
+      }
+    }
+
+    window.openNewComposer = () => {
+      state.forceOpenComposer = true;
+      updateStudentComposerVisibility();
+      document.getElementById("post-content").focus();
+    };
+
+    window.closeNewComposer = () => {
+      state.forceOpenComposer = false;
+      updateStudentComposerVisibility();
+    };
+
+    function updateStudentComposerVisibility() {
+      const composer = document.getElementById("student-composer");
+      const collapsedBar = document.getElementById("composer-collapsed-bar");
+      const closeBtn = document.getElementById("btn-close-composer");
+      if (!composer || !collapsedBar) return;
+
+      if (state.role !== "student") {
+        composer.classList.add("hidden");
+        collapsedBar.classList.add("hidden");
+        return;
+      }
+
+      // Giáo viên đã mở công khai -> khóa soạn thảo (bài các nhóm được giữ nguyên để cả lớp xem và thả tim)
+      if (state.roomData?.isPublic === true) {
+        composer.classList.add("hidden");
+        collapsedBar.classList.add("hidden");
+        return;
+      }
+
+      const isEditing = Boolean(document.getElementById("edit-post-id").value);
+      const hasMyGroupPost = state.posts.some(p => checkIsMine(p));
+
+      if (hasMyGroupPost && !isEditing && !state.forceOpenComposer) {
+        composer.classList.add("hidden");
+        collapsedBar.classList.remove("hidden");
+      } else {
+        composer.classList.remove("hidden");
+        collapsedBar.classList.add("hidden");
+        if (closeBtn) {
+          closeBtn.classList.toggle("hidden", !hasMyGroupPost || isEditing);
+        }
+      }
+    }
+
+    function renderPosts() {
+      updateStudentComposerVisibility();
+      const grid = document.getElementById("posts-grid");      const activeEl = document.activeElement;
+      const focusedInputId = (activeEl && activeEl.id && (activeEl.id.startsWith("comment-input-") || activeEl.id.startsWith("comment-name-")))
+        ? activeEl.id
+        : null;
+      const selStart = focusedInputId ? activeEl.selectionStart : 0;
+      const selEnd = focusedInputId ? activeEl.selectionEnd : 0;
+      const emptyState = document.getElementById("empty-state");
+      const isPublic = state.roomData?.isPublic === true;
+
+      let basePosts = state.posts;
+      if (state.role === "student" && !isPublic) {
+        basePosts = state.posts.filter(p => checkIsMine(p));
+      }
+
+      document.getElementById("board-post-count").textContent = `${basePosts.length} thẻ bài`;
+      document.getElementById("badge-tab-discussion").textContent = `${basePosts.length}`;
+
+      renderGroupFilterBar(basePosts);
+
+      let visiblePosts = basePosts;
+      if (state.selectedGroupFilter && state.selectedGroupFilter !== "ALL") {
+        visiblePosts = basePosts.filter(p => normalizeVi(p.groupName) === state.selectedGroupFilter);
+      }
+      const isFocusedSingleGroup =
+        state.selectedGroupFilter !== "ALL" && visiblePosts.length > 0;
+
+      const teacherEqualCards = state.role === "teacher" && !isFocusedSingleGroup;
+      grid.className = isFocusedSingleGroup
+        ? "grid grid-cols-1 gap-5 items-start"
+        : `grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 ${teacherEqualCards ? "items-stretch" : "items-start"}`;
+
+      visiblePosts = [...visiblePosts].sort((a, b) => {
+        if (a.isHighlighted === b.isHighlighted) return 0;
+        return a.isHighlighted ? -1 : 1;
+      });
+
+      if (visiblePosts.length === 0) {
+        grid.innerHTML = "";
+        postNodeCache.clear();
+        emptyState.classList.remove("hidden");
+        document.getElementById("empty-state-sub").textContent =
+          state.role === "student" && !isPublic
+            ? "Nhóm bạn chưa đăng thẻ nào. Hãy nhập ý kiến hoặc code Python ở khung phía trên!"
+            : "Chưa có nhóm nào đăng thẻ bài lên bảng.";
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+      const cardItems = visiblePosts.map(post => {
+        const isMine = checkIsMine(post);
+        const isTeacher = state.role === "teacher";
+        const canEdit = isMine && !isPublic;      // công khai = khóa chỉnh sửa
+        const postFiles = Array.isArray(post.files) ? post.files : [];
+        const filesHtml = postFiles.length ? `
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+              <span>Tệp đính kèm (${postFiles.length})</span>
+            </div>
+            <div class="flex flex-wrap gap-2">${postFiles.map((f) => fileChipHtml(post.id, f)).join("")}</div>
+          </div>
+        ` : "";
+        const likeCount = post.likeCount || 0;
+        const isLiked = Boolean(post.isLikedByMe);
+        const editors = Array.isArray(post.editors) ? post.editors : [];
+        const editorCount = Math.max(1, editors.length);
+        const editorNamesTooltip = editors.map(ed => ed.name).filter(Boolean).join(", ");
+        const savedOutput = state.postOutputs[post.id] || null;
+        const effective = getEffectivePostData(post);
+const contributions = Array.isArray(post.contributions) ? post.contributions : [];
+        const isCommentOpen = Boolean(state.openCommentBoxes[post.id]);
+        const commentDraft = state.commentDrafts[post.id] || "";
+       
+        const uniqueParticipants = new Set(editors.map(ed => ed.name).filter(Boolean));
+        contributions.forEach(c => { if (c.memberName) uniqueParticipants.add(c.memberName); });
+        const totalParticipantsCount = Math.max(editorCount, uniqueParticipants.size);
+        const allParticipantsTooltip = Array.from(uniqueParticipants).join(", ") || editorNamesTooltip;
+
+        const contributionsHtml = contributions.length > 0 ? `
+          <div class="mt-1 rounded-xl bg-white/85 border border-slate-200/80 p-3 space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+              <i data-lucide="messages-square" class="w-3.5 h-3.5"></i>
+              <span>Ý kiến đóng góp thành viên (${contributions.length})</span>
+            </div>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700">
+              ${contributions.map(c => `
+                <li class="leading-relaxed pl-2.5 border-l-2 border-indigo-300 break-words">
+                  <span class="font-semibold text-slate-900">- ${escapeHtml(c.memberName || "Thành viên")}:</span>
+                  <span> ${formatDiscussionText(c.text || "")}</span>
+                </li>
+              `).join("")}
+            </ul>
+          </div>
+        ` : "";
+        let timeStr = "Vừa xong";
+        if (post.createdAt) {
+          const d = new Date(post.createdAt);
+          if (!isNaN(d.getTime())) {
+            timeStr = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+          }
+        }
+
+        const resolvedColorKey = getDefaultColorForGroup(post.groupName);
+        const themeClass = resolveTheme(resolvedColorKey).card;
+        const highlightCardClass = post.isHighlighted
+          ? "ring-2 ring-amber-400 bg-amber-50/90 border-amber-300 shadow-md"
+          : `${themeClass} shadow-sm`;
+
+        let teacherMonitorHtml = "";
+        if (isTeacher && post.monitor) {
+          const m = post.monitor;
+          const hasLeaves = (m.tabLeaves || 0) > 0;
+          const hasPaste = Boolean(m.suspiciousPaste) || (m.pastedChars || 0) >= 45;
+
+          if (hasLeaves || hasPaste) {
+            const items = [];
+            if (hasLeaves) {
+              items.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold">⚠️ Rời tab: ${m.tabLeaves} lần (${m.awaySeconds || 0}s)</span>`);
+            }
+            if (hasPaste) {
+              items.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-semibold">🚨 Nghi vấn dán bài (${m.pastedChars || 0} ký tự)</span>`);
+            }
+            teacherMonitorHtml = `<div class="flex flex-wrap items-center gap-1.5 pt-1">${items.join("")}</div>`;
+          } else {
+            teacherMonitorHtml = `
+              <div class="pt-0.5">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">✅ Không rời tab / dán bài</span>
+              </div>
+            `;
+          }
+        }
+
+        let heartButtonHtml = "";
+        if (!isPublic) {
+          heartButtonHtml = `
+            <span title="Giáo viên cần bật chế độ Công khai để thành viên khác thả tim"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100/80 text-slate-400 border border-slate-200/80 select-none">
+              <i data-lucide="heart" class="w-3.5 h-3.5"></i>
+              <span>${likeCount}</span>
+            </span>
+          `;
+        } else if (isMine) {
+          heartButtonHtml = `
+            <span title="Số lượt thả tim từ các nhóm khác"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50/70 text-rose-600 border border-rose-200/70 select-none">
+              <i data-lucide="heart" class="w-3.5 h-3.5 fill-rose-500 text-rose-500"></i>
+              <span>${likeCount}</span>
+            </span>
+          `;
+        } else {
+          heartButtonHtml = `
+            <button type="button" onclick="toggleLikePost('${post.id}')"
+              title="${isLiked ? 'Bỏ thả tim' : 'Thả tim nếu thấy nội dung hữu ích'}"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                isLiked
+                  ? 'bg-rose-50 border-rose-300 text-rose-600 shadow-sm animate-heart'
+                  : 'bg-white/90 hover:bg-rose-50 border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600'
+              }">
+              <i data-lucide="heart" class="w-3.5 h-3.5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}"></i>
+              <span>${likeCount > 0 ? likeCount : 'Thả tim'}</span>
+            </button>
+          `;
+        }
+
+        const outputTextColor = savedOutput
+          ? (savedOutput.isError ? "text-rose-700" : (savedOutput.isEmptyHint ? "text-slate-500" : "text-slate-800"))
+          : "text-slate-800";
+
+        const expandedCardClass = isFocusedSingleGroup
+          ? "w-full p-6 sm:p-7"
+          : "p-5";
+
+        // GV xem nhiều nhóm: phần nội dung có chiều cao cố định + thanh cuộn dọc để các thẻ đều nhau.
+        // Khi GV bấm lọc xem riêng 1 nhóm (thẻ mở rộng) thì hiện đầy đủ, không giới hạn chiều cao.
+        const capBody = isTeacher && !isFocusedSingleGroup;
+        const bodyStart = capBody
+          ? `<div class="card-scroll flex flex-col gap-3 ${TEACHER_CARD_BODY_CLASS} overflow-y-auto pr-1.5">`
+          : "";
+        const bodyEnd = capBody ? `</div>` : "";
+
+        return { id: post.id, html: `
+          <article class="w-full rounded-2xl border ${highlightCardClass} ${expandedCardClass} transition-all flex flex-col gap-3">
+            <!-- Header thẻ -->
+            <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-200/70">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-slate-800 text-xs uppercase tracking-wide">${escapeHtml(post.groupName)}</span>
+                  ${isMine ? `<span class="px-2 py-0.5 text-[10px] font-semibold bg-indigo-100/80 text-indigo-700 rounded-md">Nhóm bạn</span>` : ""}
+                  ${post.isHighlighted ? `<span class="px-2 py-0.5 text-[10px] font-semibold bg-amber-200/80 text-amber-900 rounded-md">⭐ Tiêu biểu</span>` : ""}
+                </div>
+                <span class="text-[11px] text-slate-400 block mt-0.5">${timeStr}</span>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isTeacher ? `
+                  <button type="button" onclick="toggleHighlight('${post.id}', ${Boolean(post.isHighlighted)})"
+                    title="${post.isHighlighted ? 'Bỏ ghim nổi bật' : 'Ghim nổi bật thẻ này'}"
+                    class="p-1.5 rounded-lg ${post.isHighlighted ? 'bg-amber-200 text-amber-900' : 'text-slate-400 hover:bg-amber-100/70 hover:text-amber-700'} transition">
+                    <i data-lucide="star" class="w-4 h-4"></i>
+                  </button>
+                ` : ""}
+
+                ${canEdit ? `
+                  <button type="button" onclick="startEditPost('${post.id}')" title="Chỉnh sửa tiếp bài của nhóm"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200/80 transition">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    <span>Sửa bài</span>
+                  </button>
+                ` : ""}
+
+                ${(isTeacher || canEdit) ? `
+                  <button type="button" onclick="deletePost('${post.id}')" title="Xóa thẻ"
+                    class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-100/70 hover:text-rose-600 transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                ` : ""}
+              </div>
+            </div>
+
+            ${bodyStart}
+            ${post.title ? `
+              <h4 class="font-bold text-slate-900 text-base leading-snug">${escapeHtml(post.title)}</h4>
+            ` : ""}
+
+            ${effective.displayContent ? `
+              <div class="text-sm text-slate-700 whitespace-pre-line leading-relaxed break-words">${formatDiscussionText(effective.displayContent)}</div>
+            ` : ""}
+
+            ${effective.displayCode ? `
+              <div class="relative group mt-1 space-y-2">
+                <div>
+                  <div class="flex items-center justify-between px-3 py-1.5 bg-slate-200/80 rounded-t-lg border border-b-0 border-slate-300/80 text-[11px] font-semibold text-slate-600">
+                    <span>Python</span>
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="runPostPython('${post.id}')"
+                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition">
+                        <i data-lucide="play" class="w-3 h-3 fill-white"></i> Chạy thử
+                      </button>
+                      <button type="button" onclick="copyCodeText('${post.id}')"
+                        class="inline-flex items-center gap-1 text-slate-600 hover:text-indigo-600 transition">
+                        <i data-lucide="copy" class="w-3 h-3"></i> Copy code
+                      </button>
+                    </div>
+                  </div>
+                  <pre class="!m-0 !rounded-t-none border border-slate-300/80 overflow-x-auto"><code class="language-python">${escapeHtml(effective.displayCode)}</code></pre>
+                </div>
+
+                <!-- Kết quả chạy thử Python ngay trên thẻ bài -->
+                ${savedOutput ? `
+                  <div class="rounded-lg border border-slate-300 bg-white/95 overflow-hidden shadow-sm">
+                    <div class="flex items-center justify-between px-2.5 py-1 bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-700">
+                      <span class="flex items-center gap-1">
+                        <i data-lucide="terminal-square" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>Kết quả chạy</span>
+                      </span>
+                      <button type="button" onclick="closePostOutput('${post.id}')" class="text-slate-400 hover:text-rose-600 transition">Đóng</button>
+                    </div>
+                    <pre id="post-stdout-${post.id}" class="p-2.5 text-xs font-mono whitespace-pre-wrap break-words leading-relaxed ${outputTextColor} max-h-40 overflow-y-auto">${escapeHtml(savedOutput.text)}</pre>
+                  </div>
+                ` : ""}
+              </div>
+            ` : ""}
+
+           ${filesHtml}
+
+           ${contributionsHtml}
+            ${bodyEnd}
+
+            ${teacherMonitorHtml}
+
+            <div class="pt-2.5 mt-auto border-t border-slate-200/60 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span title="${allParticipantsTooltip ? 'Thành viên tham gia: ' + escapeHtml(allParticipantsTooltip) : ''}"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                  <i data-lucide="users" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <span>${totalParticipantsCount} thành viên tham gia</span>
+                </span>
+
+                <div class="flex items-center gap-2">
+                  ${canEdit ? `
+                    <button type="button" onclick="toggleCommentBox('${post.id}')"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
+                      <i data-lucide="message-square-plus" class="w-3.5 h-3.5"></i>
+                      <span>+ Góp ý thành viên</span>
+                    </button>
+                  ` : ""}
+                  ${heartButtonHtml}
+                </div>
+              </div>
+
+              ${(canEdit && isCommentOpen) ? `
+                <div class="p-2.5 rounded-xl bg-white border border-indigo-200 shadow-xs space-y-2">
+                    <textarea id="comment-input-${post.id}" rows="2"
+                    oninput="saveCommentDraft('${post.id}', this.value)"
+                    onpaste="handleComposerPaste(event)"
+                    onkeydown="if(event.ctrlKey && event.key === 'Enter'){ submitMemberComment('${post.id}'); }"
+                    placeholder="Nhập ý kiến bổ sung của riêng bạn vào thẻ nhóm..."
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button type="button" onclick="toggleCommentBox('${post.id}', false)"
+                      class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">
+                      Đóng
+                    </button>
+                    <button type="button" id="btn-send-comment-${post.id}" onclick="submitMemberComment('${post.id}')"
+                      class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+                      <i data-lucide="send" class="w-3 h-3"></i>
+                      <span>Gửi ý kiến</span>
+                    </button>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          </article>
+        ` };
+      });
+
+      reconcilePosts(grid, cardItems);
+      if (focusedInputId && document.activeElement && document.activeElement.id !== focusedInputId) {
+        const restoredEl = document.getElementById(focusedInputId);
+        if (restoredEl) {
+          restoredEl.focus();
+          if (typeof restoredEl.setSelectionRange === "function") {
+            restoredEl.setSelectionRange(selStart, selEnd);
+          }
+        }
+      }
+    }
+
+    // ---- Cập nhật lưới thẻ theo từng thẻ: thẻ không đổi thì GIỮ NGUYÊN (không nháy, không mất con trỏ) ----
+    const postNodeCache = new Map();   // id -> { sig, el }
+
+    function createPostNode(id, html) {
+      // Tạo bằng chính document của trang (không dùng <template>) để các onclick trong thẻ luôn hoạt động
+      const holder = document.createElement("div");
+      holder.innerHTML = html.trim();
+      const el = holder.firstElementChild;
+      holder.removeChild(el);
+      el.dataset.postId = id;
+      const ta = el.querySelector('textarea[id^="comment-input-"]');
+      if (ta) ta.value = state.commentDrafts[id] || "";     // bản nháp góp ý không nằm trong chữ ký so sánh
+      refreshIcons(el);
+      if (window.hljs) {
+        el.querySelectorAll("pre code").forEach((b) => { try { hljs.highlightElement(b); } catch (e) {} });
+      }
+      return el;
+    }
+
+    function reconcilePosts(grid, items) {
+      const keep = new Set();
+      const ordered = [];
+
+      for (const it of items) {
+        keep.add(it.id);
+        const entry = postNodeCache.get(it.id);
+        if (entry && entry.sig === it.html) { ordered.push(entry.el); continue; }
+
+        const el = createPostNode(it.id, it.html);
+        if (entry && entry.el.parentNode === grid) entry.el.replaceWith(el);   // giữ nguyên vị trí cũ
+        else grid.appendChild(el);
+        postNodeCache.set(it.id, { sig: it.html, el });
+        ordered.push(el);
+      }
+
+      for (const [id, entry] of postNodeCache) {
+        if (!keep.has(id)) { entry.el.remove(); postNodeCache.delete(id); }
+      }
+
+      // Sắp xếp lại đúng thứ tự: chỉ di chuyển thẻ nào thật sự lệch vị trí
+      let cursor = grid.firstElementChild;
+      for (const el of ordered) {
+        if (el === cursor) cursor = cursor.nextElementSibling;
+        else grid.insertBefore(el, cursor);
+      }
+      while (cursor) { const nx = cursor.nextElementSibling; cursor.remove(); cursor = nx; }
+    }
+
+    // =========================================================================
+    // TỆP ĐÍNH KÈM
+    // =========================================================================
+    const MAX_FILES_PER_POST = 3;
+    const MAX_FILE_BYTES = 2 * 1024 * 1024;
+    const FILE_EXT_OK = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "csv", "py", "docx", "xlsx", "pptx"];
+
+    function formatBytes(n) {
+      n = Number(n) || 0;
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+      return `${(n / 1048576).toFixed(1)} MB`;
+    }
+
+    function fileIconName(mime, name) {
+      if (/^image\//.test(mime || "")) return "image";
+      if (mime === "application/pdf" || /\.(pdf|txt|csv|py|docx)$/i.test(name || "")) return "file-text";
+      return "file";
+    }
+
+    function fileChipHtml(postId, f) {
+      return `<button type="button" data-post="${escapeHtml(postId)}" data-file="${escapeHtml(f.id)}"
+        onclick="openPostFile(this.dataset.post, this.dataset.file)" title="Bấm để xem: ${escapeHtml(f.name)}"
+        class="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1.5 rounded-lg bg-white/90 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs text-slate-700 transition">
+        <i data-lucide="${fileIconName(f.mime, f.name)}" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+        <span class="truncate max-w-[14rem]">${escapeHtml(f.name)}</span>
+        <span class="text-slate-400 shrink-0">${formatBytes(f.size)}</span>
+      </button>`;
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = () => reject(new Error("Không đọc được tệp"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Ảnh lớn (chụp bằng điện thoại...) được thu nhỏ trước khi gửi để tải lên nhanh
+    async function maybeCompressImage(file) {
+      if (!/^image\/(png|jpe?g|webp)$/.test(file.type) || file.size < 300 * 1024) return file;
+      try {
+        const bmp = await createImageBitmap(file);
+        const base = file.name.replace(/\.[^.]+$/, "");
+        let best = file;
+        // Thử lần lượt: 1400px/chất lượng 0.78, rồi 1000px/0.6 cho tới khi đủ nhỏ (<= 800 KB)
+        for (const [maxDim, quality] of [[1400, 0.78], [1000, 0.6]]) {
+          const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+          const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(bmp, 0, 0, w, h);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+          if (blob && blob.size < best.size) best = new File([blob], base + ".jpg", { type: "image/jpeg" });
+          if (best.size <= 800 * 1024) break;
+        }
+        return best;
+      } catch (e) { return file; }
+    }
+
+    window.pickAttachment = () => {
+      const active = state.composerFiles.filter((f) => f.status !== "error").length;
+      if (active >= MAX_FILES_PER_POST) {
+        showToast(`Mỗi thẻ chỉ đính kèm tối đa ${MAX_FILES_PER_POST} tệp!`, "info");
+        return;
+      }
+      // Hộp chọn tệp làm cửa sổ mất focus -> đừng tính là "rời tab"
+      state.isRunningPythonPrompt = true;
+      const release = () => setTimeout(() => { state.isRunningPythonPrompt = false; }, 700);
+      const input = document.getElementById("attach-input");
+      window.addEventListener("focus", release, { once: true });
+      input.addEventListener("cancel", release, { once: true });
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 60000);   // chốt an toàn
+      input.click();
+    };
+
+    window.handleAttachInput = async (input) => {
+      const files = Array.from(input.files || []);
+      input.value = "";
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 700);
+      for (const f of files) await addAttachment(f);
+    };
+
+    async function addAttachment(file0) {
+      const active = state.composerFiles.filter((f) => f.status !== "error").length;
+      if (active >= MAX_FILES_PER_POST) {
+        showToast(`Mỗi thẻ chỉ đính kèm tối đa ${MAX_FILES_PER_POST} tệp!`, "info");
+        return;
+      }
+      const ext = (file0.name.includes(".") ? file0.name.split(".").pop() : "").toLowerCase();
+      if (!FILE_EXT_OK.includes(ext)) {
+        showToast(`Không nhận tệp .${ext || "?"}. Chỉ nhận: ${FILE_EXT_OK.join(", ")}.`, "error");
+        return;
+      }
+      const entry = { key: newClientId("f"), id: "", name: file0.name, size: file0.size, mime: "", status: "uploading", error: "" };
+      state.composerFiles.push(entry);
+      renderAttachList();
+      try {
+        const file = await maybeCompressImage(file0);
+        if (file.size > MAX_FILE_BYTES) throw new Error("Tệp lớn hơn 2 MB (hãy nén nhỏ lại hoặc chụp ảnh thay vì gửi tệp gốc)");
+        entry.name = file.name; entry.size = file.size;
+        renderAttachList();
+        const data = await fileToBase64(file);
+        const res = await callSheetApi({
+          action: "uploadFile",
+          roomId: state.roomId,
+          groupKey: state.groupKey,
+          groupName: state.groupName,
+          memberId: myMemberId,
+          memberName: state.memberName,
+          name: file.name,
+          data
+        }, { timeoutMs: 90000, retries: 0 });
+        if (!res.ok) throw new Error(res.error || "Không tải lên được");
+        Object.assign(entry, { id: res.file.id, name: res.file.name, size: res.file.size, mime: res.file.mime, status: "ok" });
+      } catch (err) {
+        entry.status = "error";
+        entry.error = (err && err.message) || "Lỗi tải tệp";
+      }
+      renderAttachList();
+    }
+
+    window.removeAttachment = (key) => {
+      state.composerFiles = state.composerFiles.filter((f) => f.key !== key);
+      renderAttachList();
+    };
+
+    function renderAttachList() {
+      const ul = document.getElementById("attach-list");
+      if (!ul) return;
+      ul.innerHTML = state.composerFiles.map((f) => {
+        const tone = f.status === "error" ? "border-rose-200 bg-rose-50 text-rose-700"
+          : f.status === "uploading" ? "border-amber-200 bg-amber-50 text-amber-800"
+          : "border-slate-200 bg-white text-slate-700";
+        const info = f.status === "uploading" ? "Đang tải lên..."
+          : f.status === "error" ? escapeHtml(f.error || "Lỗi") : formatBytes(f.size);
+        return `<li class="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg border ${tone}">
+          <i data-lucide="${fileIconName(f.mime, f.name)}" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="truncate font-medium">${escapeHtml(f.name)}</span>
+          <span class="shrink-0 ${f.status === "uploading" ? "animate-pulse" : "opacity-80"}">${info}</span>
+          <button type="button" data-key="${escapeHtml(f.key)}" onclick="removeAttachment(this.dataset.key)" title="Bỏ tệp này"
+            class="ml-auto p-0.5 rounded hover:bg-black/5 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+        </li>`;
+      }).join("");
+      refreshIcons(ul);
+      const btn = document.getElementById("btn-attach");
+      if (btn) btn.disabled = state.composerFiles.filter((f) => f.status !== "error").length >= MAX_FILES_PER_POST;
+    }
+
+    // ---- Xem tệp: tải về qua máy chủ (đã kiểm tra quyền) rồi hiện ngay trong cửa sổ xem ----
+    const fileViewCache = new Map();   // fileId -> { url, name, mime, blob }
+
+    function setViewerBody(node) {
+      const body = document.getElementById("file-viewer-body");
+      body.replaceChildren(node);
+    }
+
+    function viewerMessage(text, isError) {
+      const p = document.createElement("p");
+      p.className = "text-sm " + (isError ? "text-rose-600" : "text-slate-500");
+      p.textContent = text;
+      setViewerBody(p);
+    }
+
+    window.closeFileViewer = () => {
+      const v = document.getElementById("file-viewer");
+      v.classList.add("hidden");
+      v.classList.remove("flex");
+      document.getElementById("file-viewer-body").replaceChildren();
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFileViewer(); });
+
+    window.openPostFile = async (postId, fileId) => {
+      const post = state.posts.find((p) => p.id === postId);
+      const meta = post && (post.files || []).find((f) => f.id === fileId);
+      if (!meta) return;
+
+      const viewer = document.getElementById("file-viewer");
+      viewer.classList.remove("hidden");
+      viewer.classList.add("flex");
+      document.getElementById("file-viewer-title").textContent = meta.name;
+      const dl = document.getElementById("file-viewer-download");
+      dl.classList.add("hidden");
+      dl.classList.remove("inline-flex");
+      refreshIcons(viewer);
+      viewerMessage("Đang tải tệp...", false);
+
+      try {
+        let entry = fileViewCache.get(fileId);
+        if (!entry) {
+          const res = await callSheetApi({
+            action: "getFile",
+            roomId: state.roomId,
+            fileId,
+            role: state.role,
+            pin: state.teacherPin || "",
+            groupKey: state.groupKey || "",
+            groupName: state.groupName || "",
+            memberId: myMemberId
+          }, { timeoutMs: 60000, retries: 0 });
+          if (!res.ok) throw new Error(res.error || "Không mở được tệp");
+          const bin = atob(res.data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: res.mime || "application/octet-stream" });
+          entry = { url: URL.createObjectURL(blob), name: res.name || meta.name, mime: res.mime || "", blob };
+          fileViewCache.set(fileId, entry);
+          if (fileViewCache.size > 10) {
+            const oldestKey = fileViewCache.keys().next().value;
+            URL.revokeObjectURL(fileViewCache.get(oldestKey).url);
+            fileViewCache.delete(oldestKey);
+          }
+        }
+        if (viewer.classList.contains("hidden")) return;   // người dùng đã đóng cửa sổ trong lúc chờ
+
+        dl.href = entry.url;
+        dl.download = entry.name;
+        dl.classList.remove("hidden");
+        dl.classList.add("inline-flex");
+
+        if (/^image\//.test(entry.mime)) {
+          const img = document.createElement("img");
+          img.src = entry.url; img.alt = entry.name;
+          img.className = "max-w-full max-h-[75vh] mx-auto rounded-lg";
+          setViewerBody(img);
+        } else if (entry.mime === "application/pdf") {
+          const frame = document.createElement("iframe");
+          frame.src = entry.url; frame.title = entry.name;
+          frame.className = "w-full h-[75vh] rounded-lg border border-slate-200";
+          setViewerBody(frame);
+        } else if (/^text\//.test(entry.mime)) {
+          const pre = document.createElement("pre");
+          pre.className = "text-xs font-mono whitespace-pre-wrap break-words text-slate-800 bg-slate-50 border border-slate-200 rounded-lg p-3";
+          pre.textContent = await entry.blob.text();
+          setViewerBody(pre);
+        } else {
+          viewerMessage("Loại tệp này không xem trực tiếp được. Hãy bấm \"Tải về\" để mở bằng Word/Excel/PowerPoint trên máy.", false);
+        }
+      } catch (err) {
+        viewerMessage((err && err.message) || "Không mở được tệp", true);
+      }
+    };
+
+    window.toggleHighlight = async (postId, currentVal) => {
+      const post = state.posts.find((p) => p.id === postId);
+      if (post) { post.isHighlighted = !currentVal; renderPosts(); }
+      const undo = (msg) => {
+        const p = state.posts.find((x) => x.id === postId);
+        if (p) { p.isHighlighted = currentVal; renderPosts(); }
+        showToast(msg, "error");
+      };
+      try {
+        const res = await callSheetApi({
+          action: "toggleHighlight",
+          id: postId,
+          pin: state.teacherPin,
+          isHighlighted: !currentVal
+        });
+        if (!res.ok) undo(res.error || "Lỗi thao tác!");
+      } catch (err) {
+        undo("Lỗi thao tác!");
+      }
+      fetchBoardData();
+    };
+
+    window.deletePost = async (postId) => {
+      state.isRunningPythonPrompt = true;   // hộp thoại xác nhận làm cửa sổ mất focus -> đừng tính là rời tab
+      const sure = confirm("Bạn có chắc muốn xóa thẻ bài này không?");
+      setTimeout(() => { state.isRunningPythonPrompt = false; }, 300);
+      if (!sure) return;
+      const index = state.posts.findIndex((p) => p.id === postId);
+      const removed = index >= 0 ? state.posts.splice(index, 1)[0] : null;
+      renderPosts();
+      const undo = (msg) => {
+        if (removed && !state.posts.some((p) => p.id === postId)) { state.posts.splice(index, 0, removed); renderPosts(); }
+        showToast(msg, "error");
+      };
+      try {
+        const res = await callSheetApi({
+          action: "deletePost",
+          id: postId,
+          role: state.role,
+          groupKey: state.groupKey,
+          authorId: state.groupKey,
+          groupName: state.groupName,
+          pin: state.teacherPin
+        });
+        if (!res.ok) undo(res.error || "Không thể xóa bài!");
+        else {
+          delete state.postOutputs[postId];
+          showToast("Đã xóa thẻ bài!", "success");
+        }
+      } catch (err) {
+        undo("Không thể xóa bài!");
+      }
+      fetchBoardData();
+    };
+window.toggleCommentBox = (postId, forceState = null) => {
+      const next = forceState !== null ? forceState : !state.openCommentBoxes[postId];
+      state.openCommentBoxes[postId] = next;
+      renderPosts();
+      if (next) {
+        setTimeout(() => {
+          const nameEl = document.getElementById(`comment-name-${postId}`);
+          const inputEl = document.getElementById(`comment-input-${postId}`);
+          if (nameEl) nameEl.focus();
+          else if (inputEl) inputEl.focus();
+        }, 30);
+      }
+    };
+
+    window.saveCommentDraft = (postId, val) => {
+      state.commentDrafts[postId] = val;
+    };
+
+    window.submitMemberComment = async (postId) => {
+      const inputEl = document.getElementById(`comment-input-${postId}`);
+      const text = (inputEl ? inputEl.value : (state.commentDrafts[postId] || "")).trim();
+      if (!text) {
+        showToast("Vui lòng nhập nội dung ý kiến trước khi gửi!", "error");
+        return;
+      }
+
+      const nameInputEl = document.getElementById(`comment-name-${postId}`);
+      if (nameInputEl && nameInputEl.value.trim()) {
+        state.memberName = nameInputEl.value.trim();
+      }
+
+      const btn = document.getElementById(`btn-send-comment-${postId}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span>Đang gửi...</span>`;
+      }
+
+      try {
+        const res = await callSheetApi({
+          action: "addContribution",
+          id: postId,
+          cid: newClientId("c"),
+          roomId: state.roomId,
+          groupKey: state.groupKey,
+          groupName: state.groupName,
+          memberId: myMemberId,
+          memberName: state.memberName || state.groupName,
+          text: text,
+          monitor: state.monitor
+        });
+
+        if (!res.ok) {
+          showToast(res.error || "Không thể gửi góp ý!", "error");
+          return;
+        }
+
+        state.commentDrafts[postId] = "";
+        state.openCommentBoxes[postId] = false;
+        showToast("Đã nối ý kiến của bạn vào thẻ nhóm!", "success");
+        const post = state.posts.find((p) => p.id === postId);
+        if (post && res.contributions) post.contributions = res.contributions;
+        renderPosts();
+        fetchBoardData();
+      } catch (err) {
+        showToast("Lỗi kết nối Google Sheets khi gửi góp ý!", "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<i data-lucide="send" class="w-3 h-3"></i><span>Gửi ý kiến</span>`;
+          refreshIcons();
+        }
+      }
+    };
+    window.startEditPost = (postId) => {
+      const post = state.posts.find(p => p.id === postId && checkIsMine(p));
+      if (!post) return;
+      const effective = getEffectivePostData(post);
+      switchMainTab("discussion");
+      document.getElementById("edit-post-id").value = post.id;
+      updateStudentComposerVisibility();
+      document.getElementById("post-content").value = effective.displayContent;
+      document.getElementById("post-code").value = effective.displayCode;
+      toggleCodeDrawer(true);
+      clearComposerOutput();
+      state.composerFiles = (Array.isArray(post.files) ? post.files : []).map((f) => ({
+        key: newClientId("f"), id: f.id, name: f.name, size: f.size, mime: f.mime, status: "ok"
+      }));
+      renderAttachList();
+
+      document.getElementById("composer-heading").textContent = "Chỉnh sửa thẻ thảo luận của nhóm";
+      document.getElementById("btn-submit-post-text").textContent = "Lưu thay đổi";
+      document.getElementById("btn-cancel-edit").classList.remove("hidden");
+      state.composerFocused = true;
+      state.lastTypingAt = Date.now();
+      state.prevLiveLen = getLiveComposerLength();
+      handleLiveTyping();
+      document.getElementById("student-composer").scrollIntoView({ behavior: "smooth" });
+      (isCodeEnabled() ? document.getElementById("post-code") : document.getElementById("post-content")).focus();
+    };
+
+    window.resetComposer = () => {
+      document.getElementById("edit-post-id").value = "";
+     state.forceOpenComposer = false;
+updateStudentComposerVisibility();
+      document.getElementById("post-content").value = "";
+      document.getElementById("post-code").value = "";
+      toggleCodeDrawer(true);
+      clearComposerOutput();
+      state.composerFiles = [];
+      renderAttachList();
+
+      document.getElementById("composer-heading").textContent = "Tạo thẻ thảo luận mới";
+      document.getElementById("btn-submit-post-text").textContent = "Đăng thẻ bài";
+      document.getElementById("btn-cancel-edit").classList.add("hidden");
+      state.composerFocused = false;
+      state.lastTypingAt = 0;
+      state.prevLiveLen = 0;
+      handleLiveTyping();
+    };
+
+      window.copyCodeText = (postId) => {
+      const post = state.posts.find(p => p.id === postId);
+      if (!post) return;
+      const effective = getEffectivePostData(post);
+      if (!effective.displayCode) return;
+      navigator.clipboard.writeText(effective.displayCode);
+      showToast("Đã sao chép đoạn code Python!", "success");
+    };
+
+    window.copyInviteLink = () => {
+      const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomId)}`;
+      navigator.clipboard.writeText(url);
+      showToast("Đã sao chép link mời học sinh (tự điền sẵn mã phòng)!", "success");
+    };
+
+    window.leaveRoom = () => {
+      if (state.role === "student" && state.roomId) {
+        syncMonitorToServer(true);
+      }
+      clearTimeout(state.pollTimer);
+      clearTimeout(state.monitorSyncTimer);
+      state.monitorSyncTimer = null;
+      state.fetchAgain = false;
+      state.lastVersion = "";
+      state.failCount = 0;
+      postNodeCache.clear();
+      state.composerFiles = [];
+      renderAttachList();
+      closeFileViewer();
+      fileViewCache.forEach((e) => URL.revokeObjectURL(e.url));
+      fileViewCache.clear();
+      document.getElementById("posts-grid").innerHTML = "";
+      state.posts = [];
+      state.postOutputs = {};
+      state.roomData = null;
+      state.progressData = null;
+      topicCollapsed = false;
+      closeTopicEditor();
+      document.getElementById("topic-view").innerHTML = "";
+      state.groupKey = "";
+      state.teacherPin = "";
+      state.selectedGroupFilter = "ALL";
+      state.isAway = false;
+      state.isAway = false;
+      localStorage.removeItem("padlet_my_post_ids");
+      myMemberId = "mem_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now().toString(36);
+      sessionStorage.setItem("padlet_member_id", myMemberId);
+      resetComposer();
+      document.getElementById("screen-board").classList.add("hidden");
+      document.getElementById("screen-lobby").classList.remove("hidden");
+    };
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatDiscussionText(str) {
+      const escaped = escapeHtml(str);
+      const urlRegex = /(https?:\/\/[^\s<]+)/g;
+      return escaped.replace(urlRegex, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline hover:text-indigo-800 font-medium">$1</a>');
+    }
+
+    function showToast(msg, type = "info") {
+      const toast = document.getElementById("toast");
+      const box = document.getElementById("toast-box");
+      const text = document.getElementById("toast-msg");
+
+      text.textContent = msg;
+      box.className = "flex items-start gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium " +
+        (type === "error"
+          ? "bg-rose-50 border-rose-200 text-rose-800"
+          : type === "success"
+          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+          : "bg-white border-slate-200 text-slate-800");
+
+      toast.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => toast.classList.add("hidden"), 300);
+      }, 3600);
+    }
+
+    refreshIcons();
+  </script>
+  <!-- CỬA SỔ XEM TỆP ĐÍNH KÈM -->
+  <div id="file-viewer" class="fixed inset-0 z-40 hidden bg-slate-900/70 backdrop-blur-sm p-3 sm:p-6 items-center justify-center"
+    onclick="if (event.target === this) closeFileViewer()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="paperclip" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+          <span id="file-viewer-title" class="font-semibold text-slate-800 text-sm truncate"></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="file-viewer-download" href="#" class="hidden items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Tải về</span>
+          </a>
+          <button type="button" onclick="closeFileViewer()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold transition">Đóng</button>
+        </div>
+      </div>
+      <div id="file-viewer-body" class="p-4 overflow-auto flex-1 text-sm text-slate-700"></div>
+    </div>
+  </div>
+<script type="module">
+const V="https://www.gstatic.com/firebasejs/12.16.0/";
+const {initializeApp}=await import(V+"firebase-app.js");
+const A=await import(V+"firebase-auth.js"), F=await import(V+"firebase-firestore.js");
+const TEACHER_EMAIL="thaian210915@gmail.com";   // <-- thay bằng email giáo viên
+const app=initializeApp({apiKey:"AIzaSyCZCbLqo5xkN2EAclAuzbXHCn54oWbThA0",authDomain:"notewall-4d827.firebaseapp.com",projectId:"notewall-4d827",appId:"1:165667653548:web:9d0329d5abb523355e9c09"});
+const auth=A.getAuth(app), db=F.getFirestore(app);
+await A.setPersistence(auth,A.browserSessionPersistence); await auth.authStateReady();
+const norm=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/\s+/g,"_");
+const R=id=>F.doc(db,"rooms",id), P=(r,id)=>F.doc(db,"rooms",r,"posts",id), M=r=>F.doc(db,"rooms",r,"members",auth.currentUser.uid);
+const fail=error=>({ok:false,error}), rid=p=>p+"_"+Date.now()+"_"+Math.floor(Math.random()*1e5);
+const MON=["tabLeaves","awaySeconds","pasteCount","pastedChars"];
+let live=null, ver=0;
+
+async function login(q){
+  const u=auth.currentUser;
+  if(q.role==="teacher"||q.action==="teacherJoin"){ if(u?.email!==TEACHER_EMAIL) await A.signInWithEmailAndPassword(auth,TEACHER_EMAIL,q.pin); }
+  else if(!u||u.email) await A.signInAnonymously(auth);
+}
+function stop(){ live?.subs.forEach(f=>f()); live=null; }
+const changed=()=>{ ver++; window.fetchBoardData?.(); };
+function listen(ref,apply){
+  return new Promise((ok,no)=>{ live.subs.push(F.onSnapshot(ref,s=>{apply(s);ok();changed();},e=>{stop();no(e);})); });
+}
+async function watch(q){
+  const teacher=q.role==="teacher", key=[q.roomId,teacher,q.groupName].join("|");
+  if(live?.key===key) return live.ready;
+  stop(); const L=live={key,subs:[],room:null,posts:[],members:[],off:null,pub:null};
+  const posts=()=>{
+    L.off?.(); const col=F.collection(db,"rooms",q.roomId,"posts");
+    const ref=teacher||L.pub?col:F.query(col,F.where("groupNorm","==",norm(q.groupName)));
+    return new Promise((ok,no)=>{ L.off=F.onSnapshot(ref,s=>{L.posts=s.docs.map(d=>({...d.data(),id:d.id}));ok();changed();},no); L.subs.push(L.off); });
+  };
+  L.ready=(async()=>{
+    await listen(R(q.roomId),s=>{ L.room=s.data(); if(L.pub!==null&&L.room&&L.pub!==L.room.isPublic){L.pub=L.room.isPublic;posts();} });
+    if(!L.room) return;
+    L.pub=L.room.isPublic; await posts();
+    if(teacher) await listen(F.collection(db,"rooms",q.roomId,"members"),s=>L.members=s.docs.map(d=>d.data()));
+  })();
+  return L.ready;
+}
+async function board(q){
+  await watch(q); const L=live, r=L?.room, teacher=q.role==="teacher";
+  if(!r){ stop(); return fail("Phòng học không tồn tại!"); }
+  const version="v"+ver; if(q.since===version) return {ok:true,unchanged:true,version};
+  const mons={};
+  for(const m of L.members){ const g=mons[m.groupNorm]||={tabLeaves:0,awaySeconds:0,pasteCount:0,pastedChars:0,suspiciousPaste:false};
+    MON.forEach(k=>g[k]+=m[k]||0); if(m.suspiciousPaste) g.suspiciousPaste=true; }
+  const groups=Object.entries(r.groups||{}).map(([k,g])=>({...g,hasSubmitted:true,monitor:teacher?mons[k]||null:null}));
+  const total=r.totalGroups||4;
+  const list=L.posts.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(p=>({...p,roomId:q.roomId,
+    isMine:!teacher&&p.groupNorm===norm(q.groupName),likeCount:(p.likedBy||[]).length,isLikedByMe:(p.likedBy||[]).includes(q.memberId),
+    monitor:teacher?mons[p.groupNorm]||null:null}));
+  return {ok:true,version,posts:list,
+    room:{roomId:q.roomId,title:r.title,isPublic:r.isPublic,totalGroups:total,strictMode:r.strictMode,codeEnabled:r.codeEnabled,discussion:r.discussion||null},
+    progress:{submittedGroupsCount:groups.length,totalGroups:Math.max(total,groups.length),totalJoinedMembers:Object.keys(r.joined||{}).length,groups}};
+}
+async function member(q,mon){
+  const old=(await F.getDoc(M(q.roomId))).data()||{};
+  const d={name:q.memberName||old.name||"Thành viên",group:q.groupName||"",groupNorm:norm(q.groupName)};
+  MON.forEach(k=>d[k]=Math.max(old[k]||0,+mon?.[k]||0));
+  d.suspiciousPaste=!!(old.suspiciousPaste||mon?.suspiciousPaste);
+  await F.setDoc(M(q.roomId),d);
+}
+async function postRef(q){   // tìm thẻ theo id trong phòng đang mở
+  const p=live?.posts.find(x=>x.id===q.id);
+  return p?{p,ref:P(live.key.split("|")[0],q.id),room:live.key.split("|")[0]}:null;
+}
+const editorsWith=(list,q)=>[...(list||[]).filter(e=>e.id!==q.memberId),{id:q.memberId,name:q.memberName||q.groupName}];
+const groupMark=q=>F.updateDoc(R(q.roomId),{["groups."+norm(q.groupName)]:{groupName:q.groupName,cardColor:q.cardColor||"sky"}});
+const fileMeta=fs=>(fs||[]).map(f=>({id:f.id,name:f.name||"tệp",size:f.size||0,mime:f.mime||""}));
+let uploaded={};
+const FILE_URL="https://script.google.com/macros/s/AKfycbwwFgNm8zl0EVjR3yb1VGMwsrH5axNzGWyR9tjs0yIzTC4-EGecRKILeu5u7CHCgHnT/exec";   // <-- thay bằng link /exec
+async function drive(q){
+  const res=await fetch(FILE_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({...q,pin:undefined,token:await auth.currentUser.getIdToken()})});
+  return res.json();
+}
+const toggle=key=>async q=>{ await F.updateDoc(R(q.roomId),{[key]:q[key]}); return {ok:true,[key]:q[key]}; };
+
+const acts={
+  getBoard:board,
+  async teacherJoin(q){
+    const s=await F.getDoc(R(q.roomId));
+    if(!s.exists()) await F.setDoc(R(q.roomId),{title:q.title||"Phòng thảo luận "+q.roomId,isPublic:false,totalGroups:4,strictMode:true,codeEnabled:false,groups:{},joined:{}});
+    else if(q.title) await F.updateDoc(s.ref,{title:q.title});
+    return {ok:true,created:!s.exists()};
+  },
+  async studentJoin(q){
+    if(!(await F.getDoc(R(q.roomId))).exists()) return fail("Không tìm thấy phòng. Hãy kiểm tra lại mã phòng!");
+    await member(q); await F.updateDoc(R(q.roomId),{["joined."+auth.currentUser.uid]:true});
+    return {ok:true};
+  },
+  async reportActivity(q){ await member(q,q); return {ok:true}; },
+  updateTotalGroups:toggle("totalGroups"), togglePublic:toggle("isPublic"), toggleStrictMode:toggle("strictMode"), toggleCodeEnabled:toggle("codeEnabled"),
+  async setDiscussion(q){
+    const d=q.content||q.questions?{content:q.content||"",questions:q.questions||""}:null;
+    await F.updateDoc(R(q.roomId),{discussion:d}); return {ok:true,discussion:d};
+  },
+  async createPost(q){
+    const id=q.id||rid("post");
+    await F.setDoc(P(q.roomId,id),{groupName:q.groupName,groupNorm:norm(q.groupName),title:q.title||"",content:q.content||"",code:q.code||"",
+      cardColor:q.cardColor||"sky",isHighlighted:false,createdAt:new Date().toISOString(),likedBy:[],contributions:[],
+      editors:editorsWith([],q),files:fileMeta((q.files||[]).map(f=>uploaded[f.id||f]||f))});
+    await groupMark(q); if(q.monitor) await member(q,q.monitor);
+    return {ok:true,id};
+  },
+  async updatePost(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài.");
+    const d={title:q.title||"",content:q.content||"",cardColor:q.cardColor||"sky",editors:editorsWith(t.p.editors,q)};
+    if(live.room.codeEnabled) d.code=q.code||"";
+    if(q.files) d.files=fileMeta(q.files.map(f=>uploaded[f.id||f]||(t.p.files||[]).find(x=>x.id===(f.id||f))||f));
+    await F.updateDoc(t.ref,d); await groupMark({...q,roomId:t.room}); if(q.monitor) await member({...q,roomId:t.room},q.monitor);
+    return {ok:true};
+  },
+  async addContribution(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài của nhóm!");
+    const c={id:q.cid||rid("c"),memberId:q.memberId,memberName:q.memberName||q.groupName,text:String(q.text).trim().slice(0,2000),createdAt:new Date().toISOString()};
+    await F.updateDoc(t.ref,{contributions:F.arrayUnion(c),editors:editorsWith(t.p.editors,q)});
+    return {ok:true,contributions:[...(t.p.contributions||[]).filter(x=>x.id!==c.id),c]};
+  },
+  async toggleLike(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài!");
+    const had=(t.p.likedBy||[]).includes(q.memberId);
+    await F.updateDoc(t.ref,{likedBy:(had?F.arrayRemove:F.arrayUnion)(q.memberId)});
+    return {ok:true,liked:!had,likeCount:(t.p.likedBy||[]).length+(had?-1:1)};
+  },
+  async deletePost(q){
+    const p=live?.posts.find(x=>x.id===q.id), room=live?.key.split("|")[0];
+    await F.deleteDoc(P(room,q.id)); return {ok:true};   // màn hình có thể đã gỡ thẻ trước, nên xóa thẳng theo id
+  },
+  async toggleHighlight(q){ await F.updateDoc(P(live.key.split("|")[0],q.id),{isHighlighted:q.isHighlighted}); return {ok:true}; },
+  async uploadFile(q){
+    const r=await drive({...q,groupNorm:norm(q.groupName||live?.key.split("|")[2])});
+    if(r.ok) uploaded[r.file.id]=r.file;
+    return r;
+  },
+  getFile:q=>drive(q)
+};
+window.fbSend=async q=>{
+  q={...q,roomId:String(q.roomId||live?.key.split("|")[0]||"").trim().toUpperCase()};
+  try{ await login(q); return await acts[q.action](q); }
+  catch(e){
+    console.error(e);
+    if(/auth\/(invalid|wrong|missing)/.test(e.code)) return fail("Sai mật khẩu giáo viên!");
+    return fail(e.code==="permission-denied"?"Không được phép (giáo viên đã mở công khai hoặc bài của nhóm khác).":"Lỗi máy chủ: "+(e.code||e.message));
+  }
+};
+</script>
+</body>
+</html>
