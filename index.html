@@ -802,6 +802,28 @@ const COLOR_KEYS = [
       runSkulpt(codeText, onAppendOutput, onComplete);
     }
 
+    // Giữ nguyên thông báo gốc của Python, thêm dòng lỗi và gợi ý tiếng Việt
+    function explainPythonError(err) {
+      const raw = String(err);
+      const hints = {
+        SyntaxError: "Lỗi cú pháp: kiểm tra dấu ngoặc, dấu nháy, dấu hai chấm (:) và thụt lề.",
+        IndentationError: "Lỗi thụt lề: các lệnh cùng khối phải thẳng hàng.",
+        NameError: "Tên chưa được khai báo: kiểm tra chính tả và chữ HOA/thường (print, không phải Print).",
+        TypeError: "Sai kiểu dữ liệu, ví dụ cộng chuỗi với số. input() trả về chuỗi, cần int() hoặc float().",
+        ValueError: "Giá trị không hợp lệ, ví dụ int() nhận chữ thay vì số.",
+        ZeroDivisionError: "Không thể chia cho 0.",
+        IndexError: "Chỉ số vượt ngoài phạm vi danh sách hoặc chuỗi.",
+        KeyError: "Khóa không có trong từ điển.",
+        AttributeError: "Đối tượng không có thuộc tính hoặc phương thức này, kiểm tra chính tả.",
+        ImportError: "Thư viện này không được hỗ trợ trên app.",
+        TimeLimitError: "Chương trình chạy quá 5 giây, kiểm tra lại vòng lặp (có thể lặp vô hạn)."
+      };
+      const name = err && err.tp$name;
+      if (!hints[name]) return raw;
+      const line = err.traceback && err.traceback[0] && err.traceback[0].lineno;
+      return "❌ " + name + (line ? " ở dòng " + line : "") + "\n👉 " + hints[name] + "\n\nChi tiết: " + raw;
+    }
+
     function runSkulpt(codeText, onAppendOutput, onComplete) {
       Sk.configure({
         output: function (text) {
@@ -825,6 +847,8 @@ const COLOR_KEYS = [
               if (userVal === null) {
                 reject("Đã hủy nhập dữ liệu (input).");
               } else {
+                // Không tính thời gian HS ngồi gõ input() vào giới hạn 5 giây
+                Sk.execStart = Sk.lastYield = new Date();
                 resolve(userVal);
               }
             }, 30);
@@ -843,10 +867,7 @@ const COLOR_KEYS = [
           onComplete(false);
         },
         function (err) {
-          let errMsg = String(err);
-          if (errMsg.includes("TimeLimitError")) {
-            errMsg = "Lỗi quá thời gian (TimeLimitError): Chương trình chạy quá 5 giây, hãy kiểm tra lại vòng lặp while!";
-          }
+          const errMsg = explainPythonError(err);
           onAppendOutput("\n" + errMsg, true);
           onComplete(true);
         }
