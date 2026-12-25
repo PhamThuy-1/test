@@ -3291,9 +3291,16 @@ const MON=["tabLeaves","awaySeconds","pasteCount","pastedChars"];
 let live=null, ver=0;
 
 const isGoogle=u=>u?.providerData.some(x=>x.providerId==="google.com");
+// Mở cửa sổ Google ngay trong cú bấm nút, tránh bị trình duyệt chặn
+let popup=null;
+function openGoogle(){
+  if(!popup){ popup=A.signInWithPopup(auth,new A.GoogleAuthProvider()).finally(()=>popup=null); popup.catch(()=>{}); }
+  return popup;
+}
+document.addEventListener("submit",e=>{ if(e.target.querySelector?.("#tch-pin")&&!isGoogle(auth.currentUser)) openGoogle(); },true);
 async function login(q){
   if(q.role==="teacher"||q.action==="teacherJoin"){
-    if(!isGoogle(auth.currentUser)) await A.signInWithPopup(auth,new A.GoogleAuthProvider());
+    if(popup||!isGoogle(auth.currentUser)) await openGoogle();
     if(q.action==="teacherJoin"){   // lần đầu: đăng ký bằng mã mời
       const u=auth.currentUser, ref=F.doc(db,"teachers",u.uid);
       if(!(await F.getDoc(ref)).exists()){
@@ -3430,7 +3437,7 @@ window.fbSend=async q=>{
   catch(e){
     console.error(e);
     if(e.code==="invite") return fail("Sai mã mời giáo viên!");
-    if(/auth\/popup/.test(e.code)) return fail("Hãy cho phép cửa sổ đăng nhập Google rồi bấm lại (dùng Chrome hoặc Cốc Cốc, không mở trong Zalo).");
+    if(/auth\/popup/.test(e.code)) return fail("Hãy cho phép cửa sổ đăng nhập Google rồi bấm lại (dùng Chrome hoặc Cốc Cốc, không mở trong Zalo). Mã lỗi: "+e.code);
     return fail(e.code==="permission-denied"?"Không được phép (giáo viên đã mở công khai hoặc bài của nhóm khác).":"Lỗi máy chủ: "+(e.code||e.message));
   }
 };
