@@ -3317,8 +3317,10 @@ gBtn.onclick=()=>{
   });
 };
 A.onAuthStateChanged(auth,u=>{ gBtn.textContent=isGoogle(u)?"✓ Đã đăng nhập: "+u.email:"Bước 1: Đăng nhập Google"; });
+// Các nút chỉ giáo viên mới có (app không gửi kèm role)
+const TEACHER_ACTIONS=["teacherJoin","updateTotalGroups","togglePublic","toggleStrictMode","toggleCodeEnabled","setDiscussion","toggleHighlight"];
 async function login(q){
-  if(q.role==="teacher"||q.action==="teacherJoin"){
+  if(q.role==="teacher"||TEACHER_ACTIONS.includes(q.action)){
     if(!isGoogle(auth.currentUser)) throw {code:"nologin"};
     if(q.action==="teacherJoin"){   // lần đầu: đăng ký bằng mã mời
       const u=auth.currentUser, ref=F.doc(db,"teachers",u.uid);
@@ -3327,7 +3329,8 @@ async function login(q){
         catch(e){ throw {code:"invite"}; }
       }
     }
-  } else if(!auth.currentUser||isGoogle(auth.currentUser)) await A.signInAnonymously(auth);
+  } else if(!auth.currentUser||((q.action==="studentJoin"||q.role==="student")&&isGoogle(auth.currentUser)))
+    await A.signInAnonymously(auth);   // chỉ đổi sang ẩn danh khi thật sự vào vai học sinh
 }
 function stop(){ live?.subs.forEach(f=>f()); live=null; }
 const changed=()=>{ ver++; window.fetchBoardData?.(); };
