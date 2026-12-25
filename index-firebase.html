@@ -1492,6 +1492,8 @@ const COLOR_KEYS = [
         });
       }
 
+      const draftsOf = (n) => (prog?.groups || []).find(g => normalizeVi(g.groupName) === n)?.drafts || [];
+
       state.posts.forEach(post => {
         const norm = normalizeVi(post.groupName);
         if (!norm) return;
@@ -1550,8 +1552,19 @@ const COLOR_KEYS = [
           entry.hasCode = true;
         }
 
+        let postWords = combinedText ? combinedText.split(/\s+/).length : 0;
+        const editing = draftsOf(norm).find(d => d.e === post.id);   // đang sửa bài: dùng số mới nhất
+        if (editing) {
+          postChars = editing.c + contribText.length;
+          postWords = editing.w + (contribText ? contribText.split(/\s+/).length : 0);
+        }
         entry.charLength += postChars;
-        entry.wordCount += combinedText ? combinedText.split(/\s+/).length : 0;
+        entry.wordCount += postWords;
+      });
+
+      (prog?.groups || []).forEach(g => {   // bài mới đang soạn, chưa bấm lưu
+        const entry = groupMap.get(normalizeVi(g.groupName));
+        if (entry) (g.drafts || []).filter(d => !d.e).forEach(d => { entry.charLength += d.c; entry.wordCount += d.w; });
       });
 
       if (state.role === "student" && myNormGroup) {
@@ -3324,7 +3337,7 @@ function listen(ref,apply){
 async function watch(q){
   const teacher=q.role==="teacher", key=[q.roomId,teacher,q.groupName,auth.currentUser.uid].join("|");
   if(live?.key===key) return live.ready;
-  stop(); const L=live={key,subs:[],room:null,posts:[],members:[],off:null,pub:null};
+  stop(); const L=live={key,subs:[],room:null,posts:[],members:[],drafts:[],off:null,pub:null};
   const posts=()=>{
     L.off?.(); const col=F.collection(db,"rooms",q.roomId,"posts");
     const ref=teacher||L.pub?col:F.query(col,F.where("groupNorm","==",norm(q.groupName)));
@@ -3334,6 +3347,7 @@ async function watch(q){
     await listen(R(q.roomId),s=>{ L.room=s.data(); if(L.pub!==null&&L.room&&L.pub!==L.room.isPublic){L.pub=L.room.isPublic;posts();} });
     if(!L.room) return;
     L.pub=L.room.isPublic; await posts();
+    if(teacher) await listen(F.collection(db,"rooms",q.roomId,"drafts"),s=>L.drafts=s.docs.map(d=>d.data())).catch(e=>console.warn("Chưa dán Rules mới:",e.code));
     if(teacher) await listen(F.collection(db,"rooms",q.roomId,"members"),s=>L.members=s.docs.map(d=>d.data()));
   })();
   return L.ready;
@@ -3346,13 +3360,19 @@ async function board(q){
   for(const m of L.members){ const g=mons[m.groupNorm]||={tabLeaves:0,awaySeconds:0,pasteCount:0,pastedChars:0,suspiciousPaste:false};
     MON.forEach(k=>g[k]+=m[k]||0); if(m.suspiciousPaste) g.suspiciousPaste=true; }
   const groups=Object.entries(r.groups||{}).map(([k,g])=>({...g,hasSubmitted:true,monitor:teacher?mons[k]||null:null}));
+  for(const d of L.drafts){   // bài đang soạn (chỉ có số ký tự, số từ)
+    if(Date.now()-d.at>3600000) continue;
+    let g=groups.find(x=>norm(x.groupName)===d.groupNorm);
+    if(!g) groups.push(g={groupName:d.group,hasSubmitted:false,monitor:mons[d.groupNorm]||null});
+    (g.drafts||=[]).push(d);
+  }
   const total=r.totalGroups||4;
   const list=L.posts.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(p=>({...p,roomId:q.roomId,
     isMine:!teacher&&p.groupNorm===norm(q.groupName),likeCount:(p.likedBy||[]).length,isLikedByMe:(p.likedBy||[]).includes(q.memberId),
     monitor:teacher?mons[p.groupNorm]||null:null}));
   return {ok:true,version,posts:list,
     room:{roomId:q.roomId,title:r.title,isPublic:r.isPublic,totalGroups:total,strictMode:r.strictMode,codeEnabled:r.codeEnabled,discussion:r.discussion||null},
-    progress:{submittedGroupsCount:groups.length,totalGroups:Math.max(total,groups.length),totalJoinedMembers:Object.keys(r.joined||{}).length,groups}};
+    progress:{submittedGroupsCount:groups.filter(g=>g.hasSubmitted).length,totalGroups:Math.max(total,groups.length),totalJoinedMembers:Object.keys(r.joined||{}).length,groups}};
 }
 async function member(q,mon){
   const old=(await F.getDoc(M(q.roomId))).data()||{};
@@ -3402,7 +3422,7 @@ const acts={
     await F.setDoc(P(q.roomId,id),{groupName:q.groupName,groupNorm:norm(q.groupName),title:q.title||"",content:q.content||"",code:q.code||"",
       cardColor:q.cardColor||"sky",isHighlighted:false,createdAt:new Date().toISOString(),likedBy:[],contributions:[],
       editors:editorsWith([],q),files:fileMeta((q.files||[]).map(f=>uploaded[f.id||f]||f))});
-    await groupMark(q); if(q.monitor) await member(q,q.monitor);
+    await groupMark(q); await clearDraft(q.roomId); if(q.monitor) await member(q,q.monitor);
     return {ok:true,id};
   },
   async updatePost(q){
@@ -3410,7 +3430,7 @@ const acts={
     const d={title:q.title||"",content:q.content||"",cardColor:q.cardColor||"sky",editors:editorsWith(t.p.editors,q)};
     if(live.room.codeEnabled) d.code=q.code||"";
     if(q.files) d.files=fileMeta(q.files.map(f=>uploaded[f.id||f]||(t.p.files||[]).find(x=>x.id===(f.id||f))||f));
-    await F.updateDoc(t.ref,d); await groupMark({...q,roomId:t.room}); if(q.monitor) await member({...q,roomId:t.room},q.monitor);
+    await F.updateDoc(t.ref,d); await groupMark({...q,roomId:t.room}); await clearDraft(t.room); if(q.monitor) await member({...q,roomId:t.room},q.monitor);
     return {ok:true};
   },
   async addContribution(q){
@@ -3437,6 +3457,28 @@ const acts={
   },
   getFile:q=>drive(q)
 };
+// Gửi số ký tự/số từ đang soạn: sau 2 giây, tối đa 10 giây một lần (tiết kiệm lượt ghi)
+let timer=null, lastSent=0, lastValue="0|0|";
+async function sendDraft(){
+  timer=null;
+  if(state.role!=="student"||!state.roomId||!auth.currentUser) return;
+  const val=id=>(document.getElementById(id)?.value||"").trim();
+  const parts=[val("post-title"),val("post-content"),getLiveCode()];
+  const c=parts.join("").length, text=parts.join(" ").trim(), w=text?text.split(/\s+/).length:0, e=val("edit-post-id");
+  const value=c+"|"+w+"|"+e; if(value===lastValue) return;
+  lastValue=value; lastSent=Date.now();
+  const ref=F.doc(db,"rooms",state.roomId,"drafts",auth.currentUser.uid);
+  try{
+    if(c||e) await F.setDoc(ref,{group:state.groupName,groupNorm:norm(state.groupName),c,w,e,at:Date.now()});
+    else await F.deleteDoc(ref);
+  }catch(err){ lastValue=""; console.warn("Không gửi được tiến độ:",err.code); }
+}
+const queueDraft=()=>{ if(!timer) timer=setTimeout(sendDraft,Math.max(2000,10000-(Date.now()-lastSent))); };
+document.addEventListener("input",e=>{ if(["post-title","post-content","post-code"].includes(e.target.id)) queueDraft(); });
+async function clearDraft(roomId){
+  clearTimeout(timer); timer=null; lastValue="0|0|";
+  await F.deleteDoc(F.doc(db,"rooms",roomId,"drafts",auth.currentUser.uid)).catch(()=>{});
+}
 window.fbSend=async q=>{
   q={...q,roomId:String(q.roomId||live?.key.split("|")[0]||"").trim().toUpperCase()};
   try{ await login(q); return await acts[q.action](q); }
