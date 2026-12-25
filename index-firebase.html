@@ -147,10 +147,12 @@
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã mời giáo viên (rồi đăng nhập Google)</label>
-            <input id="tch-pin" type="password" required placeholder="Nhập mã mời"
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã mời (chỉ cần khi đăng nhập lần đầu)</label>
+            <input id="tch-pin" type="password" placeholder="Nhập mã mời"
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
+          <button type="button" id="btn-google" disabled
+            class="w-full py-3 px-4 bg-white border-2 border-indigo-600 text-indigo-700 font-semibold rounded-xl">Bước 1: Đăng nhập Google</button>
           <button type="submit" id="btn-tch-join"
             class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
             <i data-lucide="key-round" class="w-4 h-4"></i>
@@ -1874,14 +1876,14 @@ const COLOR_KEYS = [
       const roomId = document.getElementById("tch-room-id").value.trim().toUpperCase();
       const title = document.getElementById("tch-room-title").value.trim();
       const pin = document.getElementById("tch-pin").value.trim();
-      if (!roomId || !pin) return;
+      if (!roomId) return;
 
       const btn = document.getElementById("btn-tch-join");
       btn.disabled = true;
       btn.innerHTML = `<span>Đang kết nối Google Sheets...</span>`;
 
       try {
-        const res = await callSheetApi({ action: "teacherJoin", roomId, title, pin });
+        const res = await callSheetApi({ action: "teacherJoin", roomId, title, pin });   // pin = mã mời
         if (!res.ok) {
           showToast(res.error || "Không thể mở phòng!", "error");
           return;
@@ -1889,7 +1891,7 @@ const COLOR_KEYS = [
         showToast(res.created ? `Đã tạo phòng "${roomId}" trên Google Sheets!` : `Đã vào phòng "${roomId}"!`, "success");
         state.role = "teacher";
         state.roomId = roomId;
-        state.teacherPin = pin;
+        state.teacherPin = pin || "google";
         state.groupKey = "";
         state.selectedGroupFilter = "ALL";
         state.composerFocused = false;
@@ -3291,16 +3293,20 @@ const MON=["tabLeaves","awaySeconds","pasteCount","pastedChars"];
 let live=null, ver=0;
 
 const isGoogle=u=>u?.providerData.some(x=>x.providerId==="google.com");
-// Mở cửa sổ Google ngay trong cú bấm nút, tránh bị trình duyệt chặn
-let popup=null;
-function openGoogle(){
-  if(!popup){ popup=A.signInWithPopup(auth,new A.GoogleAuthProvider()).finally(()=>popup=null); popup.catch(()=>{}); }
-  return popup;
-}
-document.addEventListener("submit",e=>{ if(e.target.querySelector?.("#tch-pin")&&!isGoogle(auth.currentUser)) openGoogle(); },true);
+// Chỉ mở cửa sổ Google khi bấm trực tiếp nút đăng nhập, để trình duyệt không chặn
+const gBtn=document.getElementById("btn-google");
+gBtn.disabled=false;
+gBtn.onclick=()=>{
+  A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>{
+    alert(e.code==="auth/popup-blocked"
+      ?"Trình duyệt đang chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này, hoặc mở bằng Chrome."
+      :"Chưa đăng nhập được. Mã lỗi: "+e.code);
+  });
+};
+A.onAuthStateChanged(auth,u=>{ gBtn.textContent=isGoogle(u)?"✓ Đã đăng nhập: "+u.email:"Bước 1: Đăng nhập Google"; });
 async function login(q){
   if(q.role==="teacher"||q.action==="teacherJoin"){
-    if(popup||!isGoogle(auth.currentUser)) await openGoogle();
+    if(!isGoogle(auth.currentUser)) throw {code:"nologin"};
     if(q.action==="teacherJoin"){   // lần đầu: đăng ký bằng mã mời
       const u=auth.currentUser, ref=F.doc(db,"teachers",u.uid);
       if(!(await F.getDoc(ref)).exists()){
@@ -3436,6 +3442,7 @@ window.fbSend=async q=>{
   try{ await login(q); return await acts[q.action](q); }
   catch(e){
     console.error(e);
+    if(e.code==="nologin") return fail("Hãy bấm nút Đăng nhập Google trước.");
     if(e.code==="invite") return fail("Sai mã mời giáo viên!");
     if(/auth\/popup/.test(e.code)) return fail("Hãy cho phép cửa sổ đăng nhập Google rồi bấm lại (dùng Chrome hoặc Cốc Cốc, không mở trong Zalo). Mã lỗi: "+e.code);
     return fail(e.code==="permission-denied"?"Không được phép (giáo viên đã mở công khai hoặc bài của nhóm khác).":"Lỗi máy chủ: "+(e.code||e.message));
