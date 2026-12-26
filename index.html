@@ -1632,15 +1632,8 @@ const COLOR_KEYS = [
       document.getElementById("progress-groups-stat").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm đã nộp (${pctGroups}%)`;
       document.getElementById("badge-tab-progress").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm`;
       document.getElementById("target-groups-val").textContent = targetGroups;
-
-    //  document.getElementById("progress-subtitle").textContent =
-      //  joinedTotal > 0
-        //  ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
-          //: `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
-
       // Mốc cố định: đạt PROGRESS_FULL_CHARS ký tự = 100% (không so với nhóm dài nhất nữa)
       const scaleCeiling = PROGRESS_FULL_CHARS;
-
       const listContainer = document.getElementById("per-group-progress-list");
       const progressHtml = allGroups.map((grp) => {
         const theme = resolveTheme(grp.cardColor);
@@ -2548,9 +2541,6 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
         const expandedCardClass = isFocusedSingleGroup
           ? "w-full p-6 sm:p-7"
           : "p-5";
-
-        // GV xem nhiều nhóm: phần nội dung có chiều cao cố định + thanh cuộn dọc để các thẻ đều nhau.
-        // Khi GV bấm lọc xem riêng 1 nhóm (thẻ mở rộng) thì hiện đầy đủ, không giới hạn chiều cao.
         const capBody = isTeacher && !isFocusedSingleGroup;
         const bodyStart = capBody
           ? `<div class="card-scroll flex flex-col gap-3 ${TEACHER_CARD_BODY_CLASS} overflow-y-auto pr-1.5">`
