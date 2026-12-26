@@ -147,10 +147,12 @@
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã PIN quản trị phòng</label>
-            <input id="tch-pin" type="password" required placeholder="Nhập mã PIN (VD: 1234)"
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mã mời (chỉ cần khi đăng nhập lần đầu)</label>
+            <input id="tch-pin" type="password" placeholder="Nhập mã mời"
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-800" />
           </div>
+          <button type="button" id="btn-google" disabled
+            class="w-full py-3 px-4 bg-white border-2 border-indigo-600 text-indigo-700 font-semibold rounded-xl">Bước 1: Đăng nhập Google</button>
           <button type="submit" id="btn-tch-join"
             class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2">
             <i data-lucide="key-round" class="w-4 h-4"></i>
@@ -177,9 +179,7 @@
               <span id="board-role-label" class="font-medium text-indigo-600">Vai trò</span>
               <span>•</span>
               <span id="board-post-count">0 thẻ bài</span>
-              <span>•</span>
-              <span id="sync-indicator" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="Bảng tự cập nhật, không cần bấm nút"><span id="sync-dot" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span><span id="sync-text">Đang kết nối...</span></span>
-            </div>
+             </div>
           </div>
         </div>
 
@@ -427,10 +427,7 @@
               </div>
               <div>
                 <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-tight">Theo dõi tiến độ thực hiện của từng nhóm</h3>
-                <p class="text-xs text-slate-500" id="progress-subtitle">
-                  Màu sắc và độ dài mỗi thanh tương ứng với màu thẻ đã chọn và khối lượng văn bản nhóm đang thực hiện.
-                </p>
-              </div>
+                </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1072,20 +1069,7 @@ const COLOR_KEYS = [
         suspiciousPaste: state.monitor.suspiciousPaste
       });
 
-      if (useBeacon && navigator.sendBeacon) {
-        try {
-          const blob = new Blob([payload], { type: "text/plain;charset=utf-8" });
-          navigator.sendBeacon(SCRIPT_URL, blob);
-          return;
-        } catch (e) {}
-      }
-
-      fetch(SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: payload,
-        keepalive: true
-      }).catch(() => {});
+      window.fbSend?.(JSON.parse(payload));
     }
 
     function onStudentLeaveViewport() {
@@ -1295,7 +1279,21 @@ const COLOR_KEYS = [
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const newClientId = (prefix) => prefix + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
 
+    // Đếm thao tác ghi để lượt tải bảng cũ không ghi đè thay đổi vừa bấm
+    let pendingWrites = 0, writeSeq = 0;
     async function callSheetApi(payload, opts = {}) {
+      if (["getBoard", "getFile", "reportActivity", "uploadFile"].includes(payload.action)) return sendToSheet(payload, opts);
+      pendingWrites++; writeSeq++;
+      try {
+        return await sendToSheet(payload, opts);
+      } finally {
+        pendingWrites--; writeSeq++;
+      }
+    }
+
+    async function sendToSheet(payload, opts = {}) {
+      while (!window.fbSend) await new Promise((r) => setTimeout(r, 100));   // chờ nạp Firebase
+      return window.fbSend(payload);
       const timeoutMs = opts.timeoutMs || 25000;
       const maxTry = RETRY_SAFE_ACTIONS.has(payload.action) ? (opts.retries === undefined ? 1 : opts.retries) + 1 : 1;
       let lastErr = null;
@@ -1391,6 +1389,7 @@ const COLOR_KEYS = [
       if (!state.roomId) return;
       const roomAtStart = state.roomId;
       state.lastFetchAt = Date.now();
+      const seqAtStart = writeSeq;
       try {
         const data = await callSheetApi({
           action: "getBoard",
@@ -1411,6 +1410,10 @@ const COLOR_KEYS = [
           state.lastErrorToast = "";
           markSync(true);
           if (data.unchanged) return;
+          if (pendingWrites > 0 || seqAtStart !== writeSeq) {   // dữ liệu đã cũ -> bỏ, tải lại sau
+            if (pendingWrites === 0) state.fetchAgain = true;
+            return;
+          }
           state.lastVersion = data.version || "";
           state.roomData = data.room;
           state.posts = data.posts || [];
@@ -1484,6 +1487,8 @@ const COLOR_KEYS = [
         });
       }
 
+      const draftsOf = (n) => (prog?.groups || []).find(g => normalizeVi(g.groupName) === n)?.drafts || [];
+
       state.posts.forEach(post => {
         const norm = normalizeVi(post.groupName);
         if (!norm) return;
@@ -1542,8 +1547,19 @@ const COLOR_KEYS = [
           entry.hasCode = true;
         }
 
+        let postWords = combinedText ? combinedText.split(/\s+/).length : 0;
+        const editing = draftsOf(norm).find(d => d.e === post.id);   // đang sửa bài: dùng số mới nhất
+        if (editing) {
+          postChars = editing.c + contribText.length;
+          postWords = editing.w + (contribText ? contribText.split(/\s+/).length : 0);
+        }
         entry.charLength += postChars;
-        entry.wordCount += combinedText ? combinedText.split(/\s+/).length : 0;
+        entry.wordCount += postWords;
+      });
+
+      (prog?.groups || []).forEach(g => {   // bài mới đang soạn, chưa bấm lưu
+        const entry = groupMap.get(normalizeVi(g.groupName));
+        if (entry) (g.drafts || []).filter(d => !d.e).forEach(d => { entry.charLength += d.c; entry.wordCount += d.w; });
       });
 
       if (state.role === "student" && myNormGroup) {
@@ -1617,10 +1633,10 @@ const COLOR_KEYS = [
       document.getElementById("badge-tab-progress").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm`;
       document.getElementById("target-groups-val").textContent = targetGroups;
 
-      document.getElementById("progress-subtitle").textContent =
-        joinedTotal > 0
-          ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
-          : `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
+    //  document.getElementById("progress-subtitle").textContent =
+      //  joinedTotal > 0
+        //  ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
+          //: `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
 
       // Mốc cố định: đạt PROGRESS_FULL_CHARS ký tự = 100% (không so với nhóm dài nhất nữa)
       const scaleCeiling = PROGRESS_FULL_CHARS;
@@ -1653,8 +1669,8 @@ const COLOR_KEYS = [
         } else {
           const rawPct = Math.round((grp.charLength / scaleCeiling) * 100);
           widthPercent = grp.charLength > 0 ? Math.max(4, Math.min(100, rawPct)) : 0;
-          lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ) • ${Math.min(100, rawPct)}%`;
-          statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
+          lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ)`;
+       //   statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
         }
 
         let teacherAlertBadges = "";
@@ -1868,14 +1884,14 @@ const COLOR_KEYS = [
       const roomId = document.getElementById("tch-room-id").value.trim().toUpperCase();
       const title = document.getElementById("tch-room-title").value.trim();
       const pin = document.getElementById("tch-pin").value.trim();
-      if (!roomId || !pin) return;
+      if (!roomId) return;
 
       const btn = document.getElementById("btn-tch-join");
       btn.disabled = true;
       btn.innerHTML = `<span>Đang kết nối Google Sheets...</span>`;
 
       try {
-        const res = await callSheetApi({ action: "teacherJoin", roomId, title, pin });
+        const res = await callSheetApi({ action: "teacherJoin", roomId, title, pin });   // pin = mã mời
         if (!res.ok) {
           showToast(res.error || "Không thể mở phòng!", "error");
           return;
@@ -1883,7 +1899,7 @@ const COLOR_KEYS = [
         showToast(res.created ? `Đã tạo phòng "${roomId}" trên Google Sheets!` : `Đã vào phòng "${roomId}"!`, "success");
         state.role = "teacher";
         state.roomId = roomId;
-        state.teacherPin = pin;
+        state.teacherPin = pin || "google";
         state.groupKey = "";
         state.selectedGroupFilter = "ALL";
         state.composerFocused = false;
@@ -2230,10 +2246,22 @@ if (!content && !code && fileIds.length === 0) {
           if (res.id) rememberPostId(res.id);
           showToast("Đã đăng thẻ thảo luận lên bảng!", "success");
         }
+        const files = state.composerFiles.filter((f) => f.status === "ok").map((f) => ({ id: f.id, name: f.name, size: f.size, mime: f.mime || "" }));
+        const old = state.posts.find((p) => p.id === (editId || res.id));
+        if (old) {
+          Object.assign(old, { content, cardColor, files }, isCodeEnabled() ? { code } : {});
+        } else if (!editId && res.id) {
+          state.posts.unshift({
+            id: res.id, roomId: state.roomId, groupName: state.groupName, isMine: true, title, content, code, cardColor, files,
+            isHighlighted: false, createdAt: new Date().toISOString(), likeCount: 0, isLikedByMe: false,
+            editors: [{ id: myMemberId, name: state.memberName }], contributions: [], monitor: null
+          });
+        }
         state.composerFocused = false;
         state.lastTypingAt = 0;
         resetComposer();
-        await fetchBoardData();
+        renderPosts();
+        fetchBoardData();   // đồng bộ ở nền, không bắt người dùng chờ
       } catch (err) {
         showToast("Lỗi khi gửi bài lên Google Sheets!", "error");
       } finally {
@@ -2972,6 +3000,13 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
     };
 
     window.toggleHighlight = async (postId, currentVal) => {
+      const post = state.posts.find((p) => p.id === postId);
+      if (post) { post.isHighlighted = !currentVal; renderPosts(); }
+      const undo = (msg) => {
+        const p = state.posts.find((x) => x.id === postId);
+        if (p) { p.isHighlighted = currentVal; renderPosts(); }
+        showToast(msg, "error");
+      };
       try {
         const res = await callSheetApi({
           action: "toggleHighlight",
@@ -2979,11 +3014,11 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
           pin: state.teacherPin,
           isHighlighted: !currentVal
         });
-        if (!res.ok) return showToast(res.error || "Lỗi thao tác!", "error");
-        await fetchBoardData();
+        if (!res.ok) undo(res.error || "Lỗi thao tác!");
       } catch (err) {
-        showToast("Lỗi thao tác!", "error");
+        undo("Lỗi thao tác!");
       }
+      fetchBoardData();
     };
 
     window.deletePost = async (postId) => {
@@ -2991,6 +3026,13 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
       const sure = confirm("Bạn có chắc muốn xóa thẻ bài này không?");
       setTimeout(() => { state.isRunningPythonPrompt = false; }, 300);
       if (!sure) return;
+      const index = state.posts.findIndex((p) => p.id === postId);
+      const removed = index >= 0 ? state.posts.splice(index, 1)[0] : null;
+      renderPosts();
+      const undo = (msg) => {
+        if (removed && !state.posts.some((p) => p.id === postId)) { state.posts.splice(index, 0, removed); renderPosts(); }
+        showToast(msg, "error");
+      };
       try {
         const res = await callSheetApi({
           action: "deletePost",
@@ -3001,13 +3043,15 @@ const contributions = Array.isArray(post.contributions) ? post.contributions : [
           groupName: state.groupName,
           pin: state.teacherPin
         });
-        if (!res.ok) return showToast(res.error || "Không thể xóa bài!", "error");
-        delete state.postOutputs[postId];
-        showToast("Đã xóa thẻ bài!", "success");
-        await fetchBoardData();
+        if (!res.ok) undo(res.error || "Không thể xóa bài!");
+        else {
+          delete state.postOutputs[postId];
+          showToast("Đã xóa thẻ bài!", "success");
+        }
       } catch (err) {
-        showToast("Không thể xóa bài!", "error");
+        undo("Không thể xóa bài!");
       }
+      fetchBoardData();
     };
 window.toggleCommentBox = (postId, forceState = null) => {
       const next = forceState !== null ? forceState : !state.openCommentBoxes[postId];
@@ -3068,7 +3112,10 @@ window.toggleCommentBox = (postId, forceState = null) => {
         state.commentDrafts[postId] = "";
         state.openCommentBoxes[postId] = false;
         showToast("Đã nối ý kiến của bạn vào thẻ nhóm!", "success");
-        await fetchBoardData();
+        const post = state.posts.find((p) => p.id === postId);
+        if (post && res.contributions) post.contributions = res.contributions;
+        renderPosts();
+        fetchBoardData();
       } catch (err) {
         showToast("Lỗi kết nối Google Sheets khi gửi góp ý!", "error");
       } finally {
@@ -3240,5 +3287,207 @@ updateStudentComposerVisibility();
       <div id="file-viewer-body" class="p-4 overflow-auto flex-1 text-sm text-slate-700"></div>
     </div>
   </div>
+<script type="module">
+const V="https://www.gstatic.com/firebasejs/12.16.0/";
+const {initializeApp}=await import(V+"firebase-app.js");
+const A=await import(V+"firebase-auth.js"), F=await import(V+"firebase-firestore.js");
+const app=initializeApp({apiKey:"AIzaSyCZCbLqo5xkN2EAclAuzbXHCn54oWbThA0",authDomain:"notewall-4d827.firebaseapp.com",projectId:"notewall-4d827",appId:"1:165667653548:web:9d0329d5abb523355e9c09"});
+const auth=A.getAuth(app), db=F.getFirestore(app);
+await A.setPersistence(auth,A.browserSessionPersistence); await auth.authStateReady();
+const norm=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/\s+/g,"_");
+const R=id=>F.doc(db,"rooms",id), P=(r,id)=>F.doc(db,"rooms",r,"posts",id), M=r=>F.doc(db,"rooms",r,"members",auth.currentUser.uid);
+const fail=error=>({ok:false,error}), rid=p=>p+"_"+Date.now()+"_"+Math.floor(Math.random()*1e5);
+const MON=["tabLeaves","awaySeconds","pasteCount","pastedChars"];
+let live=null, ver=0;
+
+const isGoogle=u=>u?.providerData.some(x=>x.providerId==="google.com");
+// Chỉ mở cửa sổ Google khi bấm trực tiếp nút đăng nhập, để trình duyệt không chặn
+const gBtn=document.getElementById("btn-google");
+gBtn.disabled=false;
+gBtn.onclick=()=>{
+  A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>{
+    alert(e.code==="auth/popup-blocked"
+      ?"Trình duyệt đang chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này, hoặc mở bằng Chrome."
+      :"Chưa đăng nhập được. Mã lỗi: "+e.code);
+  });
+};
+A.onAuthStateChanged(auth,u=>{ gBtn.textContent=isGoogle(u)?"✓ Đã đăng nhập: "+u.email:"Bước 1: Đăng nhập Google"; });
+// Các nút chỉ giáo viên mới có (app không gửi kèm role)
+const TEACHER_ACTIONS=["teacherJoin","updateTotalGroups","togglePublic","toggleStrictMode","toggleCodeEnabled","setDiscussion","toggleHighlight"];
+async function login(q){
+  if(q.role==="teacher"||TEACHER_ACTIONS.includes(q.action)){
+    if(!isGoogle(auth.currentUser)) throw {code:"nologin"};
+    if(q.action==="teacherJoin"){   // lần đầu: đăng ký bằng mã mời
+      const u=auth.currentUser, ref=F.doc(db,"teachers",u.uid);
+      if(!(await F.getDoc(ref)).exists()){
+        try{ await F.setDoc(ref,{code:q.pin,email:u.email,name:u.displayName||""}); }
+        catch(e){ throw {code:"invite"}; }
+      }
+    }
+  } else if(!auth.currentUser||((q.action==="studentJoin"||q.role==="student")&&isGoogle(auth.currentUser)))
+    await A.signInAnonymously(auth);   // chỉ đổi sang ẩn danh khi thật sự vào vai học sinh
+}
+function stop(){ live?.subs.forEach(f=>f()); live=null; }
+const changed=()=>{ ver++; window.fetchBoardData?.(); };
+function listen(ref,apply){
+  return new Promise((ok,no)=>{ live.subs.push(F.onSnapshot(ref,s=>{apply(s);ok();changed();},e=>{stop();no(e);})); });
+}
+async function watch(q){
+  const teacher=q.role==="teacher", key=[q.roomId,teacher,q.groupName,auth.currentUser.uid].join("|");
+  if(live?.key===key) return live.ready;
+  stop(); const L=live={key,subs:[],room:null,posts:[],members:[],drafts:[],off:null,pub:null};
+  const posts=()=>{
+    L.off?.(); const col=F.collection(db,"rooms",q.roomId,"posts");
+    const ref=teacher||L.pub?col:F.query(col,F.where("groupNorm","==",norm(q.groupName)));
+    return new Promise((ok,no)=>{ L.off=F.onSnapshot(ref,s=>{L.posts=s.docs.map(d=>({...d.data(),id:d.id}));ok();changed();},no); L.subs.push(L.off); });
+  };
+  L.ready=(async()=>{
+    await listen(R(q.roomId),s=>{ L.room=s.data(); if(L.pub!==null&&L.room&&L.pub!==L.room.isPublic){L.pub=L.room.isPublic;posts();} });
+    if(!L.room) return;
+    L.pub=L.room.isPublic; await posts();
+    if(teacher) await listen(F.collection(db,"rooms",q.roomId,"drafts"),s=>L.drafts=s.docs.map(d=>d.data())).catch(e=>console.warn("Chưa dán Rules mới:",e.code));
+    if(teacher) await listen(F.collection(db,"rooms",q.roomId,"members"),s=>L.members=s.docs.map(d=>d.data()));
+  })();
+  return L.ready;
+}
+async function board(q){
+  await watch(q); const L=live, r=L?.room, teacher=q.role==="teacher";
+  if(!r){ stop(); return fail("Phòng học không tồn tại!"); }
+  const version="v"+ver; if(q.since===version) return {ok:true,unchanged:true,version};
+  const mons={};
+  for(const m of L.members){ const g=mons[m.groupNorm]||={tabLeaves:0,awaySeconds:0,pasteCount:0,pastedChars:0,suspiciousPaste:false};
+    MON.forEach(k=>g[k]+=m[k]||0); if(m.suspiciousPaste) g.suspiciousPaste=true; }
+  const groups=Object.entries(r.groups||{}).map(([k,g])=>({...g,hasSubmitted:true,monitor:teacher?mons[k]||null:null}));
+  for(const d of L.drafts){   // bài đang soạn (chỉ có số ký tự, số từ)
+    if(Date.now()-d.at>3600000) continue;
+    let g=groups.find(x=>norm(x.groupName)===d.groupNorm);
+    if(!g) groups.push(g={groupName:d.group,hasSubmitted:false,monitor:mons[d.groupNorm]||null});
+    (g.drafts||=[]).push(d);
+  }
+  const total=r.totalGroups||4;
+  const list=L.posts.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(p=>({...p,roomId:q.roomId,
+    isMine:!teacher&&p.groupNorm===norm(q.groupName),likeCount:(p.likedBy||[]).length,isLikedByMe:(p.likedBy||[]).includes(q.memberId),
+    monitor:teacher?mons[p.groupNorm]||null:null}));
+  return {ok:true,version,posts:list,
+    room:{roomId:q.roomId,title:r.title,isPublic:r.isPublic,totalGroups:total,strictMode:r.strictMode,codeEnabled:r.codeEnabled,discussion:r.discussion||null},
+    progress:{submittedGroupsCount:groups.filter(g=>g.hasSubmitted).length,totalGroups:Math.max(total,groups.length),totalJoinedMembers:Object.keys(r.joined||{}).length,groups}};
+}
+async function member(q,mon){
+  const old=(await F.getDoc(M(q.roomId))).data()||{};
+  const d={name:q.memberName||old.name||"Thành viên",group:q.groupName||"",groupNorm:norm(q.groupName)};
+  MON.forEach(k=>d[k]=Math.max(old[k]||0,+mon?.[k]||0));
+  d.suspiciousPaste=!!(old.suspiciousPaste||mon?.suspiciousPaste);
+  await F.setDoc(M(q.roomId),d);
+}
+async function postRef(q){   // tìm thẻ theo id trong phòng đang mở
+  const p=live?.posts.find(x=>x.id===q.id);
+  return p?{p,ref:P(live.key.split("|")[0],q.id),room:live.key.split("|")[0]}:null;
+}
+const editorsWith=(list,q)=>[...(list||[]).filter(e=>e.id!==q.memberId),{id:q.memberId,name:q.memberName||q.groupName}];
+const groupMark=q=>F.updateDoc(R(q.roomId),{["groups."+norm(q.groupName)]:{groupName:q.groupName,cardColor:q.cardColor||"sky"}});
+const fileMeta=fs=>(fs||[]).map(f=>({id:f.id,name:f.name||"tệp",size:f.size||0,mime:f.mime||""}));
+let uploaded={};
+const FILE_URL="https://script.google.com/macros/s/AKfycbwwFgNm8zl0EVjR3yb1VGMwsrH5axNzGWyR9tjs0yIzTC4-EGecRKILeu5u7CHCgHnT/exec";   // <-- thay bằng link /exec
+async function drive(q){
+  const res=await fetch(FILE_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({...q,pin:undefined,token:await auth.currentUser.getIdToken()})});
+  return res.json();
+}
+const toggle=key=>async q=>{ await F.updateDoc(R(q.roomId),{[key]:q[key]}); return {ok:true,[key]:q[key]}; };
+
+const acts={
+  getBoard:board,
+  async teacherJoin(q){
+    const s=await F.getDoc(R(q.roomId));
+    if(s.exists()&&s.data().ownerUid!==auth.currentUser.uid) return fail("Mã phòng này đã có giáo viên khác dùng, hãy chọn mã khác!");
+    if(!s.exists()) await F.setDoc(R(q.roomId),{ownerUid:auth.currentUser.uid,title:q.title||"Phòng thảo luận "+q.roomId,isPublic:false,totalGroups:4,strictMode:true,codeEnabled:false,groups:{},joined:{}});
+    else if(q.title) await F.updateDoc(s.ref,{title:q.title});
+    return {ok:true,created:!s.exists()};
+  },
+  async studentJoin(q){
+    if(!(await F.getDoc(R(q.roomId))).exists()) return fail("Không tìm thấy phòng. Hãy kiểm tra lại mã phòng!");
+    await member(q); await F.updateDoc(R(q.roomId),{["joined."+auth.currentUser.uid]:true});
+    return {ok:true};
+  },
+  async reportActivity(q){ await member(q,q); return {ok:true}; },
+  updateTotalGroups:toggle("totalGroups"), togglePublic:toggle("isPublic"), toggleStrictMode:toggle("strictMode"), toggleCodeEnabled:toggle("codeEnabled"),
+  async setDiscussion(q){
+    const d=q.content||q.questions?{content:q.content||"",questions:q.questions||""}:null;
+    await F.updateDoc(R(q.roomId),{discussion:d}); return {ok:true,discussion:d};
+  },
+  async createPost(q){
+    const id=q.id||rid("post");
+    await F.setDoc(P(q.roomId,id),{groupName:q.groupName,groupNorm:norm(q.groupName),title:q.title||"",content:q.content||"",code:q.code||"",
+      cardColor:q.cardColor||"sky",isHighlighted:false,createdAt:new Date().toISOString(),likedBy:[],contributions:[],
+      editors:editorsWith([],q),files:fileMeta((q.files||[]).map(f=>uploaded[f.id||f]||f))});
+    await groupMark(q); await clearDraft(q.roomId); if(q.monitor) await member(q,q.monitor);
+    return {ok:true,id};
+  },
+  async updatePost(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài.");
+    const d={title:q.title||"",content:q.content||"",cardColor:q.cardColor||"sky",editors:editorsWith(t.p.editors,q)};
+    if(live.room.codeEnabled) d.code=q.code||"";
+    if(q.files) d.files=fileMeta(q.files.map(f=>uploaded[f.id||f]||(t.p.files||[]).find(x=>x.id===(f.id||f))||f));
+    await F.updateDoc(t.ref,d); await groupMark({...q,roomId:t.room}); await clearDraft(t.room); if(q.monitor) await member({...q,roomId:t.room},q.monitor);
+    return {ok:true};
+  },
+  async addContribution(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài của nhóm!");
+    const c={id:q.cid||rid("c"),memberId:q.memberId,memberName:q.memberName||q.groupName,text:String(q.text).trim().slice(0,2000),createdAt:new Date().toISOString()};
+    await F.updateDoc(t.ref,{contributions:F.arrayUnion(c),editors:editorsWith(t.p.editors,q)});
+    return {ok:true,contributions:[...(t.p.contributions||[]).filter(x=>x.id!==c.id),c]};
+  },
+  async toggleLike(q){
+    const t=await postRef(q); if(!t) return fail("Không tìm thấy thẻ bài!");
+    const had=(t.p.likedBy||[]).includes(q.memberId);
+    await F.updateDoc(t.ref,{likedBy:(had?F.arrayRemove:F.arrayUnion)(q.memberId)});
+    return {ok:true,liked:!had,likeCount:(t.p.likedBy||[]).length+(had?-1:1)};
+  },
+  async deletePost(q){
+    const p=live?.posts.find(x=>x.id===q.id), room=live?.key.split("|")[0];
+    await F.deleteDoc(P(room,q.id)); return {ok:true};   // màn hình có thể đã gỡ thẻ trước, nên xóa thẳng theo id
+  },
+  async toggleHighlight(q){ await F.updateDoc(P(live.key.split("|")[0],q.id),{isHighlighted:q.isHighlighted}); return {ok:true}; },
+  async uploadFile(q){
+    const r=await drive({...q,groupNorm:norm(q.groupName||live?.key.split("|")[2])});
+    if(r.ok) uploaded[r.file.id]=r.file;
+    return r;
+  },
+  getFile:q=>drive(q)
+};
+// Gửi số ký tự/số từ đang soạn: sau 2 giây, tối đa 10 giây một lần (tiết kiệm lượt ghi)
+let timer=null, lastSent=0, lastValue="0|0|";
+async function sendDraft(){
+  timer=null;
+  if(state.role!=="student"||!state.roomId||!auth.currentUser) return;
+  const val=id=>(document.getElementById(id)?.value||"").trim();
+  const parts=[val("post-title"),val("post-content"),getLiveCode()];
+  const c=parts.join("").length, text=parts.join(" ").trim(), w=text?text.split(/\s+/).length:0, e=val("edit-post-id");
+  const value=c+"|"+w+"|"+e; if(value===lastValue) return;
+  lastValue=value; lastSent=Date.now();
+  const ref=F.doc(db,"rooms",state.roomId,"drafts",auth.currentUser.uid);
+  try{
+    if(c||e) await F.setDoc(ref,{group:state.groupName,groupNorm:norm(state.groupName),c,w,e,at:Date.now()});
+    else await F.deleteDoc(ref);
+  }catch(err){ lastValue=""; console.warn("Không gửi được tiến độ:",err.code); }
+}
+const queueDraft=()=>{ if(!timer) timer=setTimeout(sendDraft,Math.max(2000,10000-(Date.now()-lastSent))); };
+document.addEventListener("input",e=>{ if(["post-title","post-content","post-code"].includes(e.target.id)) queueDraft(); });
+async function clearDraft(roomId){
+  clearTimeout(timer); timer=null; lastValue="0|0|";
+  await F.deleteDoc(F.doc(db,"rooms",roomId,"drafts",auth.currentUser.uid)).catch(()=>{});
+}
+window.fbSend=async q=>{
+  q={...q,roomId:String(q.roomId||live?.key.split("|")[0]||"").trim().toUpperCase()};
+  try{ await login(q); return await acts[q.action](q); }
+  catch(e){
+    console.error(e);
+    if(e.code==="nologin") return fail("Hãy bấm nút Đăng nhập Google trước.");
+    if(e.code==="invite") return fail("Sai mã mời giáo viên!");
+    if(/auth\/popup/.test(e.code)) return fail("Hãy cho phép cửa sổ đăng nhập Google rồi bấm lại (dùng Chrome hoặc Cốc Cốc, không mở trong Zalo). Mã lỗi: "+e.code);
+    return fail(e.code==="permission-denied"?"Không được phép (giáo viên đã mở công khai hoặc bài của nhóm khác).":"Lỗi máy chủ: "+(e.code||e.message));
+  }
+};
+</script>
 </body>
 </html>
