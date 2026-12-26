@@ -1638,10 +1638,10 @@ const COLOR_KEYS = [
       document.getElementById("badge-tab-progress").textContent = `${submittedGroupsCount}/${totalDisplayGroups} nhóm`;
       document.getElementById("target-groups-val").textContent = targetGroups;
 
-      document.getElementById("progress-subtitle").textContent =
-        joinedTotal > 0
-          ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
-          : `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
+    //  document.getElementById("progress-subtitle").textContent =
+      //  joinedTotal > 0
+        //  ? `Có ${joinedTotal} thành viên đã vào phòng • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`
+          //: `Màu thanh khớp với màu thẻ của nhóm • Thanh đầy 100% khi đạt ${PROGRESS_FULL_CHARS.toLocaleString("vi-VN")} ký tự`;
 
       // Mốc cố định: đạt PROGRESS_FULL_CHARS ký tự = 100% (không so với nhóm dài nhất nữa)
       const scaleCeiling = PROGRESS_FULL_CHARS;
