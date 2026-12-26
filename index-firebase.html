@@ -1675,7 +1675,7 @@ const COLOR_KEYS = [
           const rawPct = Math.round((grp.charLength / scaleCeiling) * 100);
           widthPercent = grp.charLength > 0 ? Math.max(4, Math.min(100, rawPct)) : 0;
           lengthLabel = `${grp.charLength.toLocaleString("vi-VN")} ký tự (${grp.wordCount.toLocaleString("vi-VN")} từ) • ${Math.min(100, rawPct)}%`;
-          statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
+       //   statusTag = `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${theme.badge} border">${grp.postCount > 0 ? `${grp.postCount} thẻ • ${theme.label}` : `Đang soạn • ${theme.label}`}</span>`;
         }
 
         let teacherAlertBadges = "";
